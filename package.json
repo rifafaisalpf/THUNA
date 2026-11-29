@@ -4,7 +4,9 @@
   "description": "",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "test": "node test_phase5_recognition.js && node test_phase6_pipeline.js && node test_phase7_tolerance.js && node test_gesture_data.js && node test_validation_model.js",
+    "test:validation": "node test_validation_model.js"
   },
   "keywords": [],
   "author": "",

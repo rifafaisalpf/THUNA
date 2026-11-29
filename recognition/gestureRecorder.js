@@ -1,11 +1,17 @@
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory();
+        module.exports = factory(root);
     } else {
-        root.thunaGestureRecorder = factory();
+        root.thunaGestureRecorder = factory(root);
     }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
+
+    const configModule = (typeof module === 'object' && module.exports)
+        ? require('./config')
+        : root.thunaConfig;
+
+    const DEFAULT_RECORDER_CONFIG = Object.assign({}, configModule.THUNA_CONFIG.recorder);
 
     const RECORDER_STATUS = {
         STOPPED: 'STOPPED',
@@ -14,23 +20,14 @@
         RECORDING: 'RECORDING'
     };
 
-    const DEFAULT_RECORDER_CONFIG = {
-        START_DPS: 30.0,         // Motion level that starts a gesture
-        STILL_DPS: 18.0,         // Below this counts as "still"
-        PRE_STILL_MS: 800,       // Hold still this long first ("Ready")
-        IDLE_MS: 900,            // Stillness duration that ends a gesture
-        MIN_GESTURE_MS: 400,     // Minimum active duration to classify
-        MAX_GESTURE_MS: 10000,   // Maximum gesture duration
-        COOLDOWN_MS: 500,        // Post-gesture cooldown
-        MAX_SAMPLES: 500,        // 10 s at 50 Hz
-        PRE_ROLL_SAMPLES: 15,    // 0.3 s pre-roll at 50 Hz
-        MIN_SAMPLE_INTERVAL_MS: 15 // Guard against >66 Hz bursts while keeping 50 Hz (~20 ms) samples
-    };
-
     /**
      * Create a GestureRecorder that detects gesture start/end from
      * SensorProcessor frames using the Arduino reference state machine.
-     * @param {object} [userConfig]
+     *
+     * START_DPS is configurable. With ADAPTIVE_START enabled, the effective
+     * start level is derived from the calibrated resting noise and clamped to
+     * MIN_START_DPS..START_DPS, so quiet sensors can use a more sensitive
+     * threshold without random movements triggering communication.
      */
     function createGestureRecorder(userConfig) {
         const cfg = Object.assign({}, DEFAULT_RECORDER_CONFIG, userConfig || {});
@@ -43,6 +40,7 @@
         let gStartMs = 0;
         let lastMoveMs = 0;
         let lastSampleMs = -Infinity;
+        let lastStartDps = cfg.START_DPS;
         let cooldownUntil = 0;
 
         let samples = [];
@@ -57,6 +55,15 @@
             if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
                 window.dispatchEvent(new CustomEvent(name, { detail }));
             }
+        }
+
+        function resolveStartDps(frame) {
+            if (!cfg.ADAPTIVE_START || !frame || !frame.calibrated ||
+                typeof frame.restNoise !== 'number' || frame.restNoise <= 0) {
+                return cfg.START_DPS;
+            }
+            const adaptive = frame.restNoise * cfg.START_NOISE_MULTIPLIER;
+            return Math.max(cfg.MIN_START_DPS, Math.min(cfg.START_DPS, adaptive));
         }
 
         function computeStatus(nowMs) {
@@ -117,6 +124,7 @@
             gStartMs = 0;
             lastMoveMs = 0;
             lastSampleMs = -Infinity;
+            lastStartDps = cfg.START_DPS;
             cooldownUntil = 0;
             samples = [];
             preBuffer = [];
@@ -140,7 +148,7 @@
                 return null;
             }
 
-            // Pause recording while user calibration is running
+            // Pause recording while user calibration is running.
             if (frame.isCalibrating) {
                 if (gState !== 'IDLE' || armed || preBuffer.length > 0) {
                     reset();
@@ -150,8 +158,10 @@
 
             const now = frame.timestamp;
             const point = toRecorderPoint(frame);
+            const startDps = resolveStartDps(frame);
+            lastStartDps = startDps;
 
-            // Handle timestamp reset (e.g., ESP32 reboot)
+            // Handle timestamp reset (e.g., ESP32 reboot).
             if (lastSampleMs !== -Infinity && now < lastSampleMs) {
                 reset();
             }
@@ -180,7 +190,7 @@
                 }
 
                 const cooldownPassed = cooldownUntil === 0 || now > cooldownUntil;
-                if (armed && cooldownPassed && frame.motion > cfg.START_DPS) {
+                if (armed && cooldownPassed && frame.motion > startDps) {
                     startGestureBuffer();
                     gState = 'ACTIVE';
                     gStartMs = now;
@@ -227,16 +237,16 @@
                     recordingListeners.forEach((fn) => fn(recording));
                     emitBrowserEvent('thuna:gesture-recorded', recording);
                     return recording;
-                } else {
-                    const ignored = {
-                        reason: 'ignored: movement too short',
-                        durationMs: activeDurationMs,
-                        timestamp: now
-                    };
-                    ignoredListeners.forEach((fn) => fn(ignored));
-                    emitBrowserEvent('thuna:gesture-ignored', ignored);
-                    return null;
                 }
+
+                const ignored = {
+                    reason: 'ignored: movement too short',
+                    durationMs: activeDurationMs,
+                    timestamp: now
+                };
+                ignoredListeners.forEach((fn) => fn(ignored));
+                emitBrowserEvent('thuna:gesture-ignored', ignored);
+                return null;
             }
 
             notifyStatus(now, false);
@@ -266,6 +276,7 @@
                 armed,
                 isStill,
                 sampleCount: samples.length,
+                startDps: lastStartDps,
                 config: Object.assign({}, cfg)
             };
         }

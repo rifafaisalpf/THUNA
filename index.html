@@ -138,12 +138,12 @@
 
                         <h3>Wristband Status</h3>
 
-                        <div class="connection-status">
-                            <span class="status-dot"></span>
-                            Not connected
+                        <div class="connection-status" id="overviewConnection">
+                            <span class="status-dot" id="overviewStatusDot"></span>
+                            <span id="overviewConnectionText">Not connected</span>
                         </div>
 
-                        <p>ESP32 connection status.</p>
+                        <p id="overviewConnectionDetail">ESP32 connection status.</p>
 
                         <a href="#device" class="text-link">
                             Connect device →
@@ -164,32 +164,32 @@
                             <h2>Gesture recognition</h2>
                         </div>
 
-                        <span class="live-indicator">
-                            <span class="status-dot"></span>
-                            Awaiting input
+                        <span class="live-indicator" id="liveIndicator">
+                            <span class="status-dot" id="liveStatusDot"></span>
+                            <span id="liveStatusText">Awaiting input</span>
                         </span>
 
                     </div>
 
 
-                    <div class="gesture-display">
+                    <div class="gesture-display" id="gestureDisplay">
 
                         <div class="gesture-number">
                             <span>LAST DETECTED GESTURE</span>
-                            <h2>--</h2>
+                            <h2 id="lastGesture">--</h2>
                         </div>
 
                         <div class="gesture-message">
                             <p>COMMUNICATION OUTPUT</p>
-                            <h3>Waiting for a gesture...</h3>
-                            <span>
+                            <h3 id="communicationText">Waiting for a gesture...</h3>
+                            <span id="gestureDetail">
                                 The identified sentence will appear here.
                             </span>
                         </div>
 
-                        <div class="speech-icon">
+                        <button type="button" class="speech-icon" id="speakButton" aria-label="Speak last message" title="Speak last message">
                             ♪
-                        </div>
+                        </button>
 
                     </div>
 
@@ -360,7 +360,7 @@
             <!-- END GESTURES PAGE -->
 
 
-            <!-- DEVICE CONNECTION PAGE (Placeholder for next feature) -->
+            <!-- DEVICE CONNECTION PAGE -->
             <section class="page-section" id="device">
 
                 <div class="section-header">
@@ -370,18 +370,182 @@
                     </div>
                 </div>
 
-                <div class="info-card">
-                    <h3>ESP32 wristband</h3>
+                <div class="device-layout">
 
-                    <div class="connection-status">
-                        <span class="status-dot"></span>
-                        Not connected
+                    <div class="info-card device-card">
+
+                        <h3>ESP32 wristband</h3>
+
+                        <div class="connection-status" id="deviceConnection">
+                            <span class="status-dot" id="deviceStatusDot"></span>
+                            <span id="deviceConnectionText">Not connected</span>
+                        </div>
+
+                        <p id="deviceConnectionDetail">
+                            Enter the wristband IP address and connect to begin
+                            receiving gesture information.
+                        </p>
+
+                        <div class="device-form">
+                            <label for="esp32Ip">ESP32 IP address</label>
+                            <div class="device-input-row">
+                                <input
+                                    type="text"
+                                    id="esp32Ip"
+                                    value="192.168.1.9"
+                                    placeholder="192.168.1.9"
+                                    spellcheck="false"
+                                    autocomplete="off"
+                                >
+                                <button type="button" class="action-button primary" id="connectButton">
+                                    Connect
+                                </button>
+                                <button type="button" class="action-button" id="disconnectButton" disabled>
+                                    Disconnect
+                                </button>
+                            </div>
+                            <p class="form-hint">
+                                Streaming from <code id="endpointPreview">http://192.168.1.9/sensor</code>
+                            </p>
+                        </div>
+
+                        <div class="sensor-readout">
+                            <div>
+                                <span>Motion</span>
+                                <strong id="sensorMotion">0.0 °/s</strong>
+                            </div>
+                            <div>
+                                <span>Roll / Pitch / Yaw</span>
+                                <strong id="sensorOrientation">0° / 0° / 0°</strong>
+                            </div>
+                            <div>
+                                <span>Packets received</span>
+                                <strong id="sensorPackets">0</strong>
+                            </div>
+                        </div>
+
                     </div>
 
-                    <p>
-                        Connect your THUNA wristband to begin
-                        receiving gesture information.
-                    </p>
+                    <div class="info-card device-card gesture-lab">
+
+                        <h3>Gesture recording lab</h3>
+
+                        <p>
+                            Record real wristband attempts for YES, NO, FOOD and
+                            ordinary UNCLEAR movement. Each attempt is saved as
+                            its own timestamped file.
+                        </p>
+
+                        <div class="lab-row">
+                            <label for="labGestureLabel">Gesture label</label>
+                            <select id="labGestureLabel">
+                                <option value="YES">YES</option>
+                                <option value="NO">NO</option>
+                                <option value="FOOD">FOOD</option>
+                                <option value="UNCLEAR">UNCLEAR</option>
+                            </select>
+                            <label for="labFileFormat">File format</label>
+                            <select id="labFileFormat">
+                                <option value="json">JSON</option>
+                                <option value="csv">CSV</option>
+                            </select>
+                        </div>
+
+                        <div class="lab-actions">
+                            <button type="button" class="action-button primary" id="labStartButton" disabled>
+                                Start recording
+                            </button>
+                            <button type="button" class="action-button" id="labStopButton" disabled>
+                                Stop &amp; save
+                            </button>
+                            <button type="button" class="action-button" id="labCancelButton" disabled>
+                                Cancel
+                            </button>
+                        </div>
+
+                        <div class="lab-actions lab-random-row">
+                            <button type="button" class="action-button small" id="labRandomSetButton">
+                                Start random set (0/5)
+                            </button>
+                            <span class="form-hint" id="labRandomProgress">
+                                Record at least five ordinary, unintended movements as UNCLEAR.
+                            </span>
+                        </div>
+
+                        <p class="form-hint" id="labStatus">
+                            Connect the wristband or use the simulator to start recording.
+                        </p>
+
+                        <div class="lab-actions">
+                            <button type="button" class="action-button small" id="labRefreshButton">
+                                Refresh recordings
+                            </button>
+                            <button type="button" class="action-button small" id="labAnalyseButton">
+                                Analyse patterns
+                            </button>
+                            <button type="button" class="action-button small" id="labClassifyButton">
+                                Check classifier
+                            </button>
+                            <button type="button" class="action-button small" id="labValidateButton">
+                                Check validation model
+                            </button>
+                        </div>
+
+                        <p class="form-hint" id="labDirectory">Recording folder: loading…</p>
+
+                        <label for="labRecordingList">Saved recordings (select none to use all)</label>
+                        <select id="labRecordingList" class="lab-recording-list" multiple size="5"></select>
+
+                        <pre class="lab-report" id="labReport">No analysis has been run yet.</pre>
+
+                    </div>
+
+                    <div class="info-card device-card">
+
+                        <h3>Sensor calibration</h3>
+
+                        <p>
+                            Keep the wristband still while THUNA records the
+                            resting gyroscope offset.
+                        </p>
+
+                        <button type="button" class="action-button primary" id="calibrateButton" disabled>
+                            Start calibration
+                        </button>
+
+                        <div class="progress-track" aria-hidden="true">
+                            <div class="progress-fill" id="calibrationProgressFill"></div>
+                        </div>
+
+                        <p class="form-hint" id="calibrationStatus">Not calibrated</p>
+
+                    </div>
+
+                    <div class="info-card device-card">
+
+                        <h3>Simulator</h3>
+
+                        <p>
+                            Test the full recognition pipeline without hardware.
+                        </p>
+
+                        <button type="button" class="action-button" id="simulatorButton">
+                            Use simulator
+                        </button>
+
+                        <div class="simulator-actions">
+                            <button type="button" class="action-button small" data-gesture="YES" disabled>Test YES</button>
+                            <button type="button" class="action-button small" data-gesture="NO" disabled>Test NO</button>
+                            <button type="button" class="action-button small" data-gesture="FOOD" disabled>Test FOOD</button>
+                        </div>
+
+                        <label class="voice-option">
+                            <input type="checkbox" id="voiceEnabled" checked>
+                            Speak recognised messages
+                        </label>
+
+                    </div>
+
                 </div>
 
             </section>
@@ -397,8 +561,15 @@
         </main>
 
     </div>
+    <script src="recognition/config.js"></script>
+    <script src="recognition/sensorReceiver.js"></script>
+    <script src="recognition/sensorProcessor.js"></script>
+    <script src="recognition/gestureRecorder.js"></script>
+    <script src="recognition/classifier.js"></script>
     <script src="recognition/sensorSimulator.js"></script>
-<script src="recognition/classifier.js"></script>
-<script src="script.js"></script>
+    <script src="recognition/gestureStorage.js"></script>
+    <script src="recognition/gestureAnalysis.js"></script>
+    <script src="recognition/validationModel.js"></script>
+    <script src="script.js"></script>
 </body>
 </html>

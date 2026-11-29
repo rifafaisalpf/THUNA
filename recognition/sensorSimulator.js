@@ -1,101 +1,254 @@
-
-let simulationInterval = null;
-
-let currentGesture = "IDLE";
-let startTime = 0;
-
-function generateSensorData() {
-
-    const time = (Date.now() - startTime) / 1000;
-
-    const noise = () => (Math.random() - 0.5) * 0.1;
-
-    let ax = 0;
-    let ay = 0;
-    let az = 9.81;
-
-    let gx = 0;
-    let gy = 0;
-    let gz = 0;
-
-    // Generate YES movement
-    if (currentGesture === "YES") {
-
-        gx = 120 * Math.sin(2 * Math.PI * 1.5 * time);
-
+(function (root, factory) {
+    if (typeof module === 'object' && module.exports) {
+        module.exports = factory();
+    } else {
+        root.thunaSensorSimulator = factory();
     }
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
 
-    // Generate NO movement
-    else if (currentGesture === "NO") {
+    const SAMPLE_RATE_HZ = 50;
+    const SAMPLE_INTERVAL_MS = 1000 / SAMPLE_RATE_HZ;
+    const DEG_TO_RAD = Math.PI / 180;
 
-        gy = 120 * Math.sin(2 * Math.PI * 1.5 * time);
-
-    }
-
-    // Generate FOOD circular movement
-    else if (currentGesture === "FOOD") {
-
-        gx = 90 * Math.sin(2 * Math.PI * time);
-        gy = 90 * Math.cos(2 * Math.PI * time);
-
-    }
-
-    const sensorData = {
-
-        timestamp: Date.now(),
-
-        accelerometer: {
-            x: ax + noise(),
-            y: ay + noise(),
-            z: az + noise()
-        },
-
-        gyroscope: {
-            x: gx + noise(),
-            y: gy + noise(),
-            z: gz + noise()
-        }
-
+    /**
+     * Axis mapping matching hardware/esp32_firmware.ino + Arduino reference:
+     *   - YES (wrist nod up/down)        -> pitch (gy)
+     *   - NO (wrist shake left/right)    -> yaw   (gz)
+     *   - I NEED FOOD (2 wrist circles)  -> roll + pitch (gx + gy, 90 deg phase)
+     */
+    const GESTURE_PROFILES = {
+        IDLE: 'IDLE',
+        YES: 'YES',
+        NO: 'NO',
+        FOOD: 'FOOD',
+        UNCLEAR: 'UNCLEAR'
     };
 
-    return sensorData;
-}
+    function createSensorSimulator(options) {
+        const opts = options || {};
+        const intervalMs = opts.intervalMs || SAMPLE_INTERVAL_MS;
+        const enableNoise = opts.noise !== false;
 
-function startSimulation() {
+        let simulationInterval = null;
+        let sequenceTimers = [];
+        let currentGesture = GESTURE_PROFILES.IDLE;
+        let startTime = Date.now();
+        let simTimestamp = 0;
 
-    if (simulationInterval !== null) return;
+        const listeners = new Set();
 
-    startTime = Date.now();
+        function noise(scale) {
+            return enableNoise ? (Math.random() - 0.5) * 2 * scale : 0;
+        }
 
-    simulationInterval = setInterval(() => {
+        function emitBrowserEvent(name, detail) {
+            if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+                window.dispatchEvent(new CustomEvent(name, { detail }));
+            }
+        }
 
-        const data = generateSensorData();
+        /**
+         * Generate a deterministic or noisy raw MPU6050 sample at elapsed seconds t.
+         * Outputs flat { ax, ay, az, gx, gy, gz, timestamp } matching GET /sensor.
+         */
+        function generateSampleAt(tSeconds, gesture, timestampMs) {
+            const g = gesture || currentGesture;
+            let rollDeg = 0;
+            let pitchDeg = 0;
+            let gx = 0;
+            let gy = 0;
+            let gz = 0;
 
-        window.dispatchEvent(
-            new CustomEvent("thuna:sensor-data", {
-                detail: data
-            })
-        );
+            if (g === GESTURE_PROFILES.YES) {
+                // 2.5-3 nod cycles around pitch (gy): A = 26 deg, f = 1.25 Hz
+                const amp = 26;
+                const freq = 1.25;
+                const omega = 2 * Math.PI * freq;
+                pitchDeg = amp * Math.sin(omega * tSeconds);
+                gy = amp * omega * Math.cos(omega * tSeconds);
+            } else if (g === GESTURE_PROFILES.NO) {
+                // 2.5-3 shake cycles around yaw (gz): A = 26 deg, f = 1.25 Hz
+                const amp = 26;
+                const freq = 1.25;
+                const omega = 2 * Math.PI * freq;
+                gz = amp * omega * Math.cos(omega * tSeconds);
+            } else if (g === GESTURE_PROFILES.FOOD) {
+                // Circular motion in roll (gx) + pitch (gy): r = 24 deg, f = 0.85 Hz
+                // 2 full circles take ~2.35 s (~1.18 s per turn, within TURN_SEC_MIN..MAX)
+                const radius = 24;
+                const freq = 0.85;
+                const omega = 2 * Math.PI * freq;
+                rollDeg = radius * Math.cos(omega * tSeconds);
+                pitchDeg = radius * Math.sin(omega * tSeconds);
+                gx = -radius * omega * Math.sin(omega * tSeconds);
+                gy = radius * omega * Math.cos(omega * tSeconds);
+            } else if (g === GESTURE_PROFILES.UNCLEAR) {
+                // Mixed, irregular motion meant to be rejected by the classifier
+                const omega1 = 2 * Math.PI * 1.1;
+                const omega2 = 2 * Math.PI * 1.9;
+                rollDeg = 18 * Math.sin(omega1 * tSeconds);
+                pitchDeg = 16 * Math.sin(omega2 * tSeconds);
+                gx = 18 * omega1 * Math.cos(omega1 * tSeconds);
+                gy = 16 * omega2 * Math.cos(omega2 * tSeconds);
+                gz = 90 * Math.sin(2 * Math.PI * 0.7 * tSeconds);
+            }
 
-    }, 50);
-}
+            // Compute gravity vector (in g) consistent with current roll & pitch
+            const rRad = rollDeg * DEG_TO_RAD;
+            const pRad = pitchDeg * DEG_TO_RAD;
+            const ax = -Math.sin(pRad) + noise(0.004);
+            const ay = Math.sin(rRad) * Math.cos(pRad) + noise(0.004);
+            const az = Math.cos(rRad) * Math.cos(pRad) + noise(0.004);
 
-function stopSimulation() {
+            return {
+                ax,
+                ay,
+                az,
+                gx: gx + noise(0.25),
+                gy: gy + noise(0.25),
+                gz: gz + noise(0.25),
+                timestamp: typeof timestampMs === 'number' ? timestampMs : Date.now()
+            };
+        }
 
-    clearInterval(simulationInterval);
-    simulationInterval = null;
+        /**
+         * Generate a full offline array of samples for deterministic pipeline testing:
+         * [pre-still IDLE] -> [active gesture] -> [post-still IDLE].
+         */
+        function generateSequenceSamples(gesture, config) {
+            const cfg = config || {};
+            const preStillMs = typeof cfg.preStillMs === 'number' ? cfg.preStillMs : 1000;
+            const postStillMs = typeof cfg.postStillMs === 'number' ? cfg.postStillMs : 1200;
+            let activeMs = cfg.activeMs;
+            if (typeof activeMs !== 'number') {
+                if (gesture === GESTURE_PROFILES.FOOD) activeMs = 2353; // 2.0 turns at 0.85 Hz
+                else if (gesture === GESTURE_PROFILES.UNCLEAR) activeMs = 1500;
+                else activeMs = 2000; // 2.5 cycles at 1.25 Hz
+            }
 
-}
+            const stepMs = cfg.stepMs || 20;
+            const t0 = typeof cfg.startTimestamp === 'number' ? cfg.startTimestamp : 1000;
+            const samples = [];
+            const totalMs = preStillMs + activeMs + postStillMs;
 
-function setGesture(gesture) {
+            for (let elapsed = 0; elapsed <= totalMs; elapsed += stepMs) {
+                const ts = t0 + elapsed;
+                if (elapsed < preStillMs) {
+                    samples.push(generateSampleAt(0, GESTURE_PROFILES.IDLE, ts));
+                } else if (elapsed <= preStillMs + activeMs) {
+                    const activeSec = (elapsed - preStillMs) / 1000;
+                    samples.push(generateSampleAt(activeSec, gesture, ts));
+                } else {
+                    samples.push(generateSampleAt(0, GESTURE_PROFILES.IDLE, ts));
+                }
+            }
+            return samples;
+        }
 
-    currentGesture = gesture;
-    startTime = Date.now();
+        function clearSequenceTimers() {
+            sequenceTimers.forEach((id) => clearTimeout(id));
+            sequenceTimers = [];
+        }
 
-}
+        function dispatchSample(sample) {
+            listeners.forEach((fn) => fn(sample));
+            emitBrowserEvent('thuna:simulator-raw', sample);
+        }
 
-window.thunaSensorSimulator = {
-    start: startSimulation,
-    stop: stopSimulation,
-    setGesture: setGesture
-};
+        function start() {
+            if (simulationInterval !== null) return;
+            startTime = Date.now();
+            simTimestamp = Date.now();
+
+            simulationInterval = setInterval(() => {
+                const now = Date.now();
+                const tSec = (now - startTime) / 1000;
+                simTimestamp = now;
+                dispatchSample(generateSampleAt(tSec, currentGesture, simTimestamp));
+            }, intervalMs);
+        }
+
+        function stop() {
+            clearSequenceTimers();
+            if (simulationInterval !== null) {
+                clearInterval(simulationInterval);
+                simulationInterval = null;
+            }
+            currentGesture = GESTURE_PROFILES.IDLE;
+        }
+
+        function setGesture(gesture) {
+            clearSequenceTimers();
+            currentGesture = GESTURE_PROFILES[gesture] || GESTURE_PROFILES.IDLE;
+            startTime = Date.now();
+        }
+
+        /**
+         * Run a timed live gesture sequence (IDLE -> gesture -> IDLE) so the
+         * recorder arms, captures the movement, and completes classification.
+         */
+        function triggerSequence(gesture, optionsArg) {
+            const optsSeq = optionsArg || {};
+            const preStillMs = typeof optsSeq.preStillMs === 'number' ? optsSeq.preStillMs : 1000;
+            const activeMs = typeof optsSeq.activeMs === 'number'
+                ? optsSeq.activeMs
+                : (gesture === GESTURE_PROFILES.FOOD ? 2353 : 2000);
+
+            if (simulationInterval === null) {
+                start();
+            }
+
+            clearSequenceTimers();
+            currentGesture = GESTURE_PROFILES.IDLE;
+            startTime = Date.now();
+
+            const startTimer = setTimeout(() => {
+                currentGesture = GESTURE_PROFILES[gesture] || GESTURE_PROFILES.IDLE;
+                startTime = Date.now();
+            }, preStillMs);
+
+            const endTimer = setTimeout(() => {
+                currentGesture = GESTURE_PROFILES.IDLE;
+                startTime = Date.now();
+            }, preStillMs + activeMs);
+
+            sequenceTimers.push(startTimer, endTimer);
+        }
+
+        function onSample(listener) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        }
+
+        return {
+            GESTURE_PROFILES,
+            start,
+            stop,
+            setGesture,
+            triggerSequence,
+            generateSampleAt,
+            generateSequenceSamples,
+            onSample,
+            isRunning: () => simulationInterval !== null,
+            getCurrentGesture: () => currentGesture
+        };
+    }
+
+    const defaultInstance = createSensorSimulator();
+
+    return {
+        GESTURE_PROFILES,
+        SAMPLE_RATE_HZ,
+        createSensorSimulator,
+        start: defaultInstance.start,
+        stop: defaultInstance.stop,
+        setGesture: defaultInstance.setGesture,
+        triggerSequence: defaultInstance.triggerSequence,
+        generateSampleAt: defaultInstance.generateSampleAt,
+        generateSequenceSamples: defaultInstance.generateSequenceSamples,
+        onSample: defaultInstance.onSample,
+        isRunning: defaultInstance.isRunning,
+        getCurrentGesture: defaultInstance.getCurrentGesture
+    };
+}));

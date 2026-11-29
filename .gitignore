@@ -3,16 +3,41 @@ node_modules/
 
 # Environment variables and secrets
 .env
-.env.local
+.env.*
+!.env.example
 hardware/secrets.h
 
-# Build output
+# Gesture recordings (stored in app userData, never in the repository)
+gesture-recordings/
+
+# Build output and packaged Electron artifacts
 dist/
 out/
+build/
+release/
+*.exe
+*.dmg
+*.AppImage
+*.msi
+*.deb
+*.rpm
+
+# Test coverage
+coverage/
+.nyc_output/
 
 # Operating system files
 .DS_Store
 Thumbs.db
 
 # Debug logs
+*.log
 npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+logs/
+
+# Temporary editor/backup files
+*.tmp
+*~
+.swp
