@@ -143,7 +143,6 @@ if (window.thuna) {
     const processor = window.thunaSensorProcessor && window.thunaSensorProcessor.defaultProcessor;
     const recorder = window.thunaGestureRecorder && window.thunaGestureRecorder.defaultRecorder;
     const classifier = window.thunaClassifier && window.thunaClassifier.defaultClassifier;
-    const simulator = window.thunaSensorSimulator;
     const storage = window.thunaGestureStorage;
     const analysis = window.thunaGestureAnalysis;
     const validationModel = window.thunaValidationModel;
@@ -179,7 +178,6 @@ if (window.thuna) {
         calibrateButton: byId("calibrateButton"),
         calibrationProgressFill: byId("calibrationProgressFill"),
         calibrationStatus: byId("calibrationStatus"),
-        simulatorButton: byId("simulatorButton"),
         speakButton: byId("speakButton"),
         voiceEnabled: byId("voiceEnabled"),
         labGestureLabel: byId("labGestureLabel"),
@@ -234,7 +232,6 @@ if (window.thuna) {
     }
 
     function connectionText(state) {
-        if (state.source === "simulator") return "Simulator active";
         if (state.status === "connected") return "Connected";
         if (state.status === "connecting") return "Connecting…";
         if (state.status === "error") return "Connection error";
@@ -242,9 +239,6 @@ if (window.thuna) {
     }
 
     function connectionDetail(state) {
-        if (state.source === "simulator") {
-            return "Generating simulated MPU6050 samples at 50 Hz.";
-        }
         if (state.status === "connected") {
             return `Receiving live readings from ${endpointHost(state) || "the wristband"}.`;
         }
@@ -254,12 +248,11 @@ if (window.thuna) {
         if (state.status === "error") {
             return state.error || "Unable to reach the wristband.";
         }
-        return "Enter the wristband IP address and connect to begin streaming.";
+        return "Enter the wristband IP address and connect to begin receiving data from the real ESP32 device.";
     }
 
     function isStreamActive() {
-        return connectionState.status === "connected" ||
-            connectionState.source === "simulator";
+        return connectionState.status === "connected";
     }
 
     function renderLive() {
@@ -267,8 +260,7 @@ if (window.thuna) {
         let text = "Awaiting input";
         let dot = "";
 
-        const streamActive = connectionState.status === "connected" ||
-            connectionState.source === "simulator";
+        const streamActive = connectionState.status === "connected";
 
         if (connectionState.status === "error") {
             text = "Connection error";
@@ -329,10 +321,6 @@ if (window.thuna) {
             ui.labGestureLabel.disabled = randomSetActive;
         }
         renderRandomProgress();
-
-        document.querySelectorAll("[data-gesture]").forEach((button) => {
-            button.disabled = state.source !== "simulator";
-        });
 
         renderLive();
     }
@@ -438,19 +426,14 @@ if (window.thuna) {
 
     if (ui.connectButton) {
         ui.connectButton.addEventListener("click", () => {
-            if (simulator && typeof simulator.stop === "function") simulator.stop();
             receiver.connectEsp32(ui.esp32Ip ? ui.esp32Ip.value : "192.168.1.9");
         });
     }
 
     if (ui.disconnectButton) {
         ui.disconnectButton.addEventListener("click", () => {
-            const wasSimulator = receiver.getState().source === "simulator";
             receiver.stop();
             recorder.reset();
-            if (wasSimulator && simulator && typeof simulator.stop === "function") {
-                simulator.stop();
-            }
             if (ui.lastGesture) ui.lastGesture.textContent = "--";
             if (ui.communicationText) ui.communicationText.textContent = "Waiting for a gesture...";
             if (ui.gestureDetail) {
@@ -466,26 +449,6 @@ if (window.thuna) {
             processor.startCalibration(50);
         });
     }
-
-    if (ui.simulatorButton) {
-        ui.simulatorButton.addEventListener("click", () => {
-            receiver.connectSimulator();
-            if (simulator && typeof simulator.start === "function") {
-                simulator.start();
-            }
-        });
-    }
-
-    document.querySelectorAll("[data-gesture]").forEach((button) => {
-        button.addEventListener("click", () => {
-            if (receiver.getState().source !== "simulator") {
-                receiver.connectSimulator();
-            }
-            if (simulator && typeof simulator.triggerSequence === "function") {
-                simulator.triggerSequence(button.dataset.gesture, { preStillMs: 1000 });
-            }
-        });
-    });
 
     if (ui.speakButton) {
         ui.speakButton.addEventListener("click", () => {
@@ -589,7 +552,7 @@ if (window.thuna) {
             return;
         }
         if (!isStreamActive()) {
-            labSetStatus("Connect the wristband or start the simulator first.");
+            labSetStatus("Connect the wristband to start recording live data.");
             return;
         }
 

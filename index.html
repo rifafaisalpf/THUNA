@@ -15,7 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
 </head>
 
-<body>
+<body class="presentation-mode">
 
     <div class="app-container">
 
@@ -338,22 +338,89 @@
             <!-- END USER PROFILE PAGE -->
 
 
-            <!-- GESTURES PAGE (Placeholder for next feature) -->
+            <!-- GESTURES PAGE -->
             <section class="page-section" id="gestures">
 
                 <div class="section-header">
                     <div>
                         <p class="section-label">PERSONALISED COMMUNICATION</p>
-                        <h2>Gesture management</h2>
+                        <h2>Gesture library</h2>
                     </div>
+
+                    <span class="library-count">3 gestures</span>
                 </div>
 
-                <div class="info-card">
-                    <h3>Gesture library</h3>
-                    <p>
-                        Your predefined movements and personalised
-                        communication phrases will be managed here.
-                    </p>
+                <p class="library-intro">
+                    Three simple wrist movements form the core THUNA vocabulary.
+                    Each gesture maps to a clear, spoken communication message.
+                </p>
+
+                <div class="gesture-library-grid">
+
+                    <article class="gesture-library-card gesture-card--yes">
+                        <span class="gesture-card-index">01</span>
+
+                        <div class="gesture-illustration" aria-hidden="true">
+                            <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M28 51c0-8 5-14 12-14s12 6 12 14v10a4 4 0 0 1-4 4H32a4 4 0 0 1-4-4V51Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round" />
+                                <path d="M34 39V29a6 6 0 0 1 12 0v10" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity="0.45" />
+                                <path d="M18 37V18m0 0-6 6m6-6 6 6M18 39v19m0 0-6-6m6 6 6-6" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </div>
+
+                        <h3>YES</h3>
+
+                        <p>Wrist movement representing agreement.</p>
+
+                        <div class="gesture-message-chip">
+                            <span>Communication message</span>
+                            <strong>YES</strong>
+                        </div>
+                    </article>
+
+                    <article class="gesture-library-card gesture-card--no">
+                        <span class="gesture-card-index">02</span>
+
+                        <div class="gesture-illustration" aria-hidden="true">
+                            <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M34 25h12a9 9 0 0 1 9 9v22H25V34a9 9 0 0 1 9-9Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round" />
+                                <path d="M33 52c4-4 10-4 14 0" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity="0.45" />
+                                <path d="M18 40h44M18 40l7-7m-7 7 7 7m37-7-7-7m7 7-7 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </div>
+
+                        <h3>NO</h3>
+
+                        <p>Side-to-side wrist movement representing disagreement.</p>
+
+                        <div class="gesture-message-chip">
+                            <span>Communication message</span>
+                            <strong>NO</strong>
+                        </div>
+                    </article>
+
+                    <article class="gesture-library-card gesture-card--food">
+                        <span class="gesture-card-index">03</span>
+
+                        <div class="gesture-illustration" aria-hidden="true">
+                            <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M56 26a21 21 0 1 0 5 28" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+                                <path d="M61 45l1 11-11-1" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M32 51a21 21 0 0 1-7-20" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.35" />
+                                <circle cx="40" cy="40" r="6" stroke="currentColor" stroke-width="3" />
+                            </svg>
+                        </div>
+
+                        <h3>I NEED FOOD</h3>
+
+                        <p>Two complete circular wrist movements.</p>
+
+                        <div class="gesture-message-chip">
+                            <span>Communication message</span>
+                            <strong>I NEED FOOD</strong>
+                        </div>
+                    </article>
+
                 </div>
 
             </section>
@@ -383,7 +450,7 @@
 
                         <p id="deviceConnectionDetail">
                             Enter the wristband IP address and connect to begin
-                            receiving gesture information.
+                            receiving gesture information from the real device.
                         </p>
 
                         <div class="device-form">
@@ -473,7 +540,7 @@
                         </div>
 
                         <p class="form-hint" id="labStatus">
-                            Connect the wristband or use the simulator to start recording.
+                            Connect the wristband to start recording live data.
                         </p>
 
                         <div class="lab-actions">
@@ -500,7 +567,7 @@
 
                     </div>
 
-                    <div class="info-card device-card">
+                    <div class="info-card device-card calibration-card">
 
                         <h3>Sensor calibration</h3>
 
@@ -523,21 +590,11 @@
 
                     <div class="info-card device-card">
 
-                        <h3>Simulator</h3>
+                        <h3>Voice output</h3>
 
                         <p>
-                            Test the full recognition pipeline without hardware.
+                            Control spoken feedback for recognised gestures.
                         </p>
-
-                        <button type="button" class="action-button" id="simulatorButton">
-                            Use simulator
-                        </button>
-
-                        <div class="simulator-actions">
-                            <button type="button" class="action-button small" data-gesture="YES" disabled>Test YES</button>
-                            <button type="button" class="action-button small" data-gesture="NO" disabled>Test NO</button>
-                            <button type="button" class="action-button small" data-gesture="FOOD" disabled>Test FOOD</button>
-                        </div>
 
                         <label class="voice-option">
                             <input type="checkbox" id="voiceEnabled" checked>
@@ -567,7 +624,6 @@
     <script src="recognition/sensorProcessor.js"></script>
     <script src="recognition/gestureRecorder.js"></script>
     <script src="recognition/classifier.js"></script>
-    <script src="recognition/sensorSimulator.js"></script>
     <script src="recognition/gestureStorage.js"></script>
     <script src="recognition/gestureAnalysis.js"></script>
     <script src="recognition/validationModel.js"></script>

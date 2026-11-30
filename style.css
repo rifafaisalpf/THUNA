@@ -1,66 +1,54 @@
 /* ========================================
-   THUNA — WARM EARTHY DESIGN SYSTEM
-   Beige + Terracotta + Olive
-======================================== */
+   THUNA — Forest & Violet Design System (single source of truth)
+   ======================================== */
 
 :root {
-    /* THUNA brand palette */
-    --color-forest: #1F3D2B;
-    --color-beige: #E8DCC4;
-    --color-purple: #885CF6;
+    /* Palette */
+    --color-forest: #183B2B;
+    --color-forest-deep: #102A20;
+    --color-forest-light: #315B43;
+    --color-purple: #8957E5;
+    --color-purple-hover: #7542D0;
 
-    /* Core palette */
-    --color-background: var(--color-beige);
+    --color-background: #F7F5EF;
+    --color-canvas: #F7F5EF;
+    --color-secondary-surface: #E9E2D2;
     --color-card: #FFFFFF;
-    --color-sand: var(--color-beige);
-    --color-terracotta: var(--color-purple);
-    --color-olive: var(--color-forest);
-    --color-text: var(--color-forest);
-
-    /* Text */
-    --color-heading: var(--color-forest);
-    --color-body: var(--color-forest);
-    --color-muted: #6E6A5D;
-
-    /* Borders and surfaces */
-    --color-border: #D2C1A4;
     --color-surface: #FFFFFF;
-    --color-surface-soft: #F3EADA;
+    --color-surface-soft: #E9E2D2;
 
-    /* Actions */
-    --color-primary: var(--color-forest);
-    --color-primary-hover: #162D20;
-    --color-accent: var(--color-purple);
+    --color-text: #26352C;
+    --color-heading: #183B2B;
+    --color-body: #435248;
+    --color-muted: #737D74;
 
-    /* Compatibility aliases used throughout the stylesheet */
-    --color-canvas: var(--color-beige);
-    --color-inkwell: #D2C1A4;
-    --color-mist: var(--color-forest);
-    --color-lilac-haze: #6E6A5D;
-    --color-dusk: #F3EADA;
-    --color-tracer: var(--color-purple);
-    --color-ember: var(--color-forest);
-    --color-amber: var(--color-purple);
+    --color-border: #D8DCCF;
 
-    /* Recognition states */
-    --color-success: var(--color-forest);
-    --color-warning: var(--color-purple);
-    --color-error: #B23A48;
+    --color-primary: #183B2B;
+    --color-primary-hover: #315B43;
+    --color-accent: #8957E5;
+
+    /* State */
+    --color-success: #39845B;
+    --color-warning: #B9822D;
+    --color-error: #C65353;
 
     /* Typography */
     --font-heading: Georgia, "Times New Roman", serif;
-    --font-body: Arial, Helvetica, sans-serif;
+    --font-body: "Inter", "Segoe UI", Arial, sans-serif;
 
-    /* Shape and depth */
+    /* Shape */
     --radius-card: 14px;
     --radius-button: 8px;
-    --shadow-card: 0 5px 20px rgba(31, 61, 43, 0.08);
+    --shadow-card: 0 5px 20px rgba(24, 59, 43, 0.07);
+
+    /* Compatibility aliases (mapped to Forest & Violet tokens) */
+    --color-sand: var(--color-secondary-surface);
+    --color-inkwell: var(--color-border);
+    --color-mist: var(--color-body);
+    --color-dusk: var(--color-secondary-surface);
+    --color-lilac-haze: var(--color-muted);
 }
-
-
-/* ========================================
-   1. BASIC SETTINGS
-======================================== */
 
 * {
     margin: 0;
@@ -94,31 +82,22 @@ a {
     color: inherit;
 }
 
-
-/* ========================================
-   2. MAIN LAYOUT
-======================================== */
-
 .app-container {
     display: flex;
     min-height: 100vh;
     background: var(--color-background);
 }
 
-
-/* ========================================
-   3. SIDEBAR
-======================================== */
-
+/* Sidebar */
 .sidebar {
     width: 245px;
-    background: var(--color-sand);
-    color: var(--color-text);
+    background: var(--color-forest);
+    color: #E8EFEA;
     padding: 32px 22px;
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
-    border-right: 1px solid rgba(31, 61, 43, 0.08);
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .brand {
@@ -132,12 +111,12 @@ a {
     font-size: 25px;
     font-weight: 600;
     letter-spacing: -1px;
-    color: var(--color-heading);
+    color: #FFFFFF;
 }
 
 .brand h2 span,
 .brand-icon {
-    color: var(--color-terracotta);
+    color: var(--color-purple);
 }
 
 .brand-icon {
@@ -154,7 +133,7 @@ a {
 }
 
 .menu-label {
-    color: var(--color-muted);
+    color: rgba(232, 239, 234, 0.6);
     margin-bottom: 20px;
 }
 
@@ -166,7 +145,7 @@ a {
 
 .nav-link {
     text-decoration: none;
-    color: var(--color-text);
+    color: rgba(232, 239, 234, 0.85);
     padding: 13px;
     border-radius: 9px;
     display: flex;
@@ -180,10 +159,15 @@ a {
     font-size: 19px;
 }
 
-.nav-link:hover,
+.nav-link:hover {
+    background: rgba(137, 87, 229, 0.18);
+    color: #FFFFFF;
+}
+
 .nav-link.active {
-    background: rgba(136, 92, 246, 0.16);
-    color: var(--color-accent);
+    background: rgba(137, 87, 229, 0.28);
+    color: #FFFFFF;
+    box-shadow: inset 3px 0 0 var(--color-purple);
 }
 
 .sidebar-bottom {
@@ -191,15 +175,15 @@ a {
 }
 
 .help-card {
-    background: var(--color-surface-soft);
+    background: rgba(255, 255, 255, 0.06);
     padding: 19px;
-    border: 1px solid var(--color-border);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 12px;
     margin-bottom: 28px;
 }
 
 .help-card span {
-    color: var(--color-terracotta);
+    color: var(--color-purple);
     font-size: 23px;
 }
 
@@ -207,20 +191,16 @@ a {
     margin-top: 10px;
     font-size: 13px;
     line-height: 1.6;
-    color: var(--color-text);
+    color: rgba(232, 239, 234, 0.9);
 }
 
 .version {
     font-size: 9px;
-    color: var(--color-muted);
+    color: rgba(232, 239, 234, 0.55);
     letter-spacing: 1px;
 }
 
-
-/* ========================================
-   4. MAIN CONTENT
-======================================== */
-
+/* Main */
 .main-content {
     flex: 1;
     padding: 38px 55px;
@@ -256,22 +236,19 @@ a {
 .profile-avatar {
     width: 43px;
     height: 43px;
-    background: var(--color-sand);
-    color: var(--color-terracotta);
+    background: var(--color-secondary-surface);
+    color: var(--color-accent);
     border-radius: 50%;
     display: grid;
     place-items: center;
     font-family: var(--font-heading);
     font-size: 19px;
+    border: 1px solid var(--color-border);
 }
 
-
-/* ========================================
-   5. WELCOME SECTION
-======================================== */
-
+/* Welcome */
 .welcome-section {
-    background: var(--color-surface-soft);
+    background: var(--color-secondary-surface);
     color: var(--color-text);
     border: 1px solid var(--color-border);
     border-radius: 16px;
@@ -298,11 +275,11 @@ a {
 }
 
 .welcome-section h2 em {
-    color: var(--color-terracotta);
+    color: var(--color-accent);
 }
 
 .welcome-description {
-    color: var(--color-muted);
+    color: var(--color-body);
     font-size: 13px;
     line-height: 1.8;
     max-width: 390px;
@@ -311,8 +288,8 @@ a {
 .welcome-decoration {
     width: 145px;
     height: 145px;
-    background: rgba(136, 92, 246, 0.10);
-    border: 1px solid rgba(136, 92, 246, 0.28);
+    background: rgba(137, 87, 229, 0.08);
+    border: 1px solid rgba(137, 87, 229, 0.28);
     border-radius: 50%;
     display: flex;
     flex-direction: column;
@@ -324,7 +301,7 @@ a {
 
 .welcome-decoration span {
     font-size: 32px;
-    color: var(--color-terracotta);
+    color: var(--color-accent);
 }
 
 .welcome-decoration p {
@@ -334,11 +311,7 @@ a {
     margin-top: 6px;
 }
 
-
-/* ========================================
-   6. INFORMATION CARDS
-======================================== */
-
+/* Cards */
 .status-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -357,7 +330,7 @@ a {
 
 .info-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 9px 25px rgba(31, 61, 43, 0.12);
+    box-shadow: 0 9px 25px rgba(24, 59, 43, 0.12);
 }
 
 .card-heading {
@@ -370,8 +343,8 @@ a {
 .card-icon {
     width: 37px;
     height: 37px;
-    background: var(--color-surface-soft);
-    color: var(--color-olive);
+    background: var(--color-secondary-surface);
+    color: var(--color-forest-light);
     border-radius: 10px;
     display: grid;
     place-items: center;
@@ -409,7 +382,7 @@ a {
 }
 
 .text-link:hover {
-    color: var(--color-primary-hover);
+    color: var(--color-accent);
     text-decoration: underline;
 }
 
@@ -431,11 +404,7 @@ a {
     display: inline-block;
 }
 
-
-/* ========================================
-   7. GESTURE DISPLAY
-======================================== */
-
+/* Gesture display */
 .gesture-section {
     margin-top: 15px;
 }
@@ -465,7 +434,7 @@ a {
 }
 
 .gesture-display {
-    background: var(--color-sand);
+    background: var(--color-secondary-surface);
     color: var(--color-text);
     padding: 30px;
     border: 1px solid var(--color-border);
@@ -485,7 +454,7 @@ a {
 
 .gesture-number h2 {
     font-family: var(--font-heading);
-    color: var(--color-terracotta);
+    color: var(--color-accent);
     font-size: 48px;
     font-weight: 500;
     margin-top: 8px;
@@ -509,9 +478,9 @@ a {
 }
 
 .speech-icon {
-    background: rgba(136, 92, 246, 0.15);
+    background: rgba(137, 87, 229, 0.12);
     color: var(--color-accent);
-    border: 1px solid rgba(136, 92, 246, 0.30);
+    border: 1px solid rgba(137, 87, 229, 0.35);
     border-radius: 50%;
     width: 53px;
     height: 53px;
@@ -520,14 +489,18 @@ a {
     font-size: 25px;
 }
 
+button.speech-icon {
+    border: 1px solid rgba(137, 87, 229, 0.35);
+}
 
-/* ========================================
-   8. BUTTONS
-======================================== */
+button.speech-icon:hover {
+    background: rgba(137, 87, 229, 0.22);
+}
 
+/* Buttons */
 button,
 .save-button {
-    transition: background 0.2s, transform 0.2s;
+    transition: background 0.2s, transform 0.2s, border-color 0.2s;
 }
 
 .save-button {
@@ -553,14 +526,9 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-    outline: 3px solid var(--color-terracotta);
-    outline-offset: 3px;
+    outline: 3px solid rgba(137, 87, 229, 0.45);
+    outline-offset: 2px;
 }
-
-
-/* ========================================
-   9. FOOTER
-======================================== */
 
 footer {
     display: flex;
@@ -573,11 +541,7 @@ footer {
     font-size: 10px;
 }
 
-
-/* ========================================
-   10. USER PROFILE
-======================================== */
-
+/* Profile */
 .profile-section {
     margin-top: 55px;
     padding-top: 30px;
@@ -588,9 +552,10 @@ footer {
 .profile-status {
     font-size: 11px;
     color: var(--color-forest);
-    background: rgba(31, 61, 43, 0.10);
+    background: rgba(24, 59, 43, 0.08);
     padding: 8px 13px;
     border-radius: 20px;
+    border: 1px solid rgba(24, 59, 43, 0.15);
 }
 
 .profile-layout {
@@ -659,8 +624,8 @@ footer {
 .form-group input:focus,
 .form-group select:focus,
 .form-group textarea:focus {
-    border-color: var(--color-olive);
-    box-shadow: 0 0 0 3px rgba(136, 92, 246, 0.18);
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px rgba(137, 87, 229, 0.18);
 }
 
 .form-group textarea {
@@ -668,7 +633,7 @@ footer {
 }
 
 .profile-preview {
-    background: var(--color-surface-soft);
+    background: var(--color-secondary-surface);
     border: 1px solid var(--color-border);
     display: flex;
     flex-direction: column;
@@ -679,8 +644,9 @@ footer {
     width: 65px;
     height: 65px;
     border-radius: 50%;
-    background: var(--color-sand);
-    color: var(--color-terracotta);
+    background: var(--color-surface);
+    color: var(--color-accent);
+    border: 1px solid var(--color-border);
     display: grid;
     place-items: center;
     font-family: var(--font-heading);
@@ -741,11 +707,6 @@ footer {
     padding-top: 15px;
 }
 
-
-/* ========================================
-   11. PAGE VISIBILITY
-======================================== */
-
 .page-section {
     display: none;
 }
@@ -754,17 +715,13 @@ footer {
     display: block;
 }
 
-
-/* ========================================
-   12. STATUS COLOURS
-======================================== */
-
+/* Status colours */
 .success {
     color: var(--color-success);
 }
 
 .warning {
-    color: var(--color-accent);
+    color: var(--color-warning);
 }
 
 .error {
@@ -775,11 +732,6 @@ footer {
     color: var(--color-muted);
 }
 
-
-/* ========================================
-   13. PHASE 6 — LIVE MONITORING & DEVICE
-======================================== */
-
 .status-dot.connected {
     background: var(--color-forest);
 }
@@ -787,7 +739,7 @@ footer {
 .status-dot.connecting,
 .status-dot.recording {
     background: var(--color-accent);
-    box-shadow: 0 0 0 4px rgba(136, 92, 246, 0.18);
+    box-shadow: 0 0 0 4px rgba(137, 87, 229, 0.18);
 }
 
 .status-dot.error {
@@ -800,18 +752,11 @@ footer {
 }
 
 .gesture-display.has-result {
-    border-color: rgba(136, 92, 246, 0.45);
-    box-shadow: 0 0 0 1px rgba(136, 92, 246, 0.18);
+    border-color: rgba(137, 87, 229, 0.45);
+    box-shadow: 0 0 0 1px rgba(137, 87, 229, 0.18);
 }
 
-button.speech-icon {
-    border: 1px solid rgba(136, 92, 246, 0.30);
-}
-
-button.speech-icon:hover {
-    background: rgba(136, 92, 246, 0.26);
-}
-
+/* Device */
 .device-layout {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -832,7 +777,7 @@ button.speech-icon:hover {
 .device-form label {
     font-size: 12px;
     font-weight: 600;
-    color: var(--color-forest);
+    color: var(--color-heading);
     display: block;
     margin-bottom: 8px;
 }
@@ -850,14 +795,14 @@ button.speech-icon:hover {
     border: 1px solid var(--color-border);
     border-radius: var(--radius-button);
     background: var(--color-surface-soft);
-    color: var(--color-forest);
+    color: var(--color-heading);
     font-size: 13px;
 }
 
 .device-input-row input:focus {
     outline: none;
     border-color: var(--color-accent);
-    box-shadow: 0 0 0 3px rgba(136, 92, 246, 0.18);
+    box-shadow: 0 0 0 3px rgba(137, 87, 229, 0.18);
 }
 
 .form-hint {
@@ -879,11 +824,12 @@ button.speech-icon:hover {
     color: var(--color-forest);
     font-size: 12px;
     font-weight: 700;
-    transition: background 0.2s, transform 0.2s;
+    transition: background 0.2s, transform 0.2s, border-color 0.2s;
 }
 
 .action-button:hover:not(:disabled) {
-    background: rgba(136, 92, 246, 0.14);
+    background: rgba(137, 87, 229, 0.12);
+    border-color: rgba(137, 87, 229, 0.4);
     transform: translateY(-1px);
 }
 
@@ -894,7 +840,8 @@ button.speech-icon:hover {
 }
 
 .action-button.primary:hover:not(:disabled) {
-    background: var(--color-primary-hover);
+    background: var(--color-forest-light);
+    border-color: var(--color-forest-light);
 }
 
 .action-button.small {
@@ -939,7 +886,7 @@ button.speech-icon:hover {
     width: 100%;
     height: 8px;
     border-radius: 99px;
-    background: var(--color-surface-soft);
+    background: var(--color-secondary-surface);
     overflow: hidden;
 }
 
@@ -949,12 +896,6 @@ button.speech-icon:hover {
     border-radius: inherit;
     background: var(--color-accent);
     transition: width 0.2s ease;
-}
-
-.simulator-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
 }
 
 .voice-option {
@@ -969,11 +910,6 @@ button.speech-icon:hover {
 .voice-option input {
     accent-color: var(--color-purple);
 }
-
-
-/* ========================================
-   14. RESPONSIVE DESIGN
-======================================== */
 
 @media (max-width: 1000px) {
     .main-content {
@@ -1056,10 +992,6 @@ button.speech-icon:hover {
     footer {
         flex-direction: column;
     }
-
-    .profile-layout {
-        grid-template-columns: 1fr;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1072,11 +1004,7 @@ button.speech-icon:hover {
     }
 }
 
-
-/* ========================================
-   GESTURE RECORDING LAB
-   ======================================== */
-
+/* Gesture lab (development panel) */
 .gesture-lab {
     gap: 12px;
 }
@@ -1137,6 +1065,178 @@ button.speech-icon:hover {
 }
 
 .lab-progress-active {
-    color: var(--color-accent, var(--color-primary, var(--color-text)));
+    color: var(--color-accent);
     font-weight: 600;
+}
+
+body.presentation-mode .gesture-lab,
+body.presentation-mode .calibration-card {
+    display: none !important;
+}
+
+/* Gesture library */
+.library-count {
+    background: var(--color-secondary-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    color: var(--color-muted);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 8px 14px;
+    white-space: nowrap;
+}
+
+.library-intro {
+    color: var(--color-muted);
+    font-size: 13px;
+    line-height: 1.8;
+    margin: -4px 0 24px;
+    max-width: 620px;
+}
+
+.gesture-library-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.gesture-library-card {
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    min-height: 285px;
+    overflow: hidden;
+    padding: 26px;
+    position: relative;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.gesture-library-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: linear-gradient(90deg, var(--color-accent), var(--color-forest-light));
+    opacity: 0.7;
+}
+
+.gesture-library-card::after {
+    content: "";
+    position: absolute;
+    right: -48px;
+    bottom: -48px;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: rgba(137, 87, 229, 0.07);
+}
+
+.gesture-library-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 30px rgba(24, 59, 43, 0.12);
+}
+
+.gesture-library-card > * {
+    position: relative;
+    z-index: 1;
+}
+
+.gesture-card-index {
+    color: var(--color-muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    position: absolute;
+    right: 24px;
+    top: 24px;
+}
+
+.gesture-illustration {
+    align-items: center;
+    border-radius: 22px;
+    display: inline-grid;
+    height: 84px;
+    justify-items: center;
+    margin-bottom: 22px;
+    width: 84px;
+}
+
+.gesture-illustration svg {
+    height: 56px;
+    width: 56px;
+}
+
+.gesture-card--yes .gesture-illustration {
+    background: rgba(137, 87, 229, 0.10);
+    color: var(--color-accent);
+}
+
+.gesture-card--no .gesture-illustration {
+    background: rgba(49, 91, 67, 0.10);
+    color: var(--color-forest-light);
+}
+
+.gesture-card--food .gesture-illustration {
+    background: rgba(137, 87, 229, 0.10);
+    color: var(--color-accent);
+}
+
+.gesture-library-card h3 {
+    color: var(--color-heading);
+    font-family: var(--font-heading);
+    font-size: clamp(20px, 2vw, 24px);
+    font-weight: 500;
+    margin-bottom: 10px;
+}
+
+.gesture-library-card > p {
+    color: var(--color-body);
+    font-size: 12px;
+    line-height: 1.7;
+    max-width: 260px;
+}
+
+.gesture-message-chip {
+    align-items: center;
+    background: var(--color-secondary-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 11px;
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    margin-top: auto;
+    padding: 12px 14px;
+}
+
+.gesture-message-chip span {
+    color: var(--color-muted);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+}
+
+.gesture-message-chip strong {
+    color: var(--color-accent);
+    font-size: 13px;
+    text-align: right;
+}
+
+@media (max-width: 850px) {
+    .gesture-library-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .gesture-library-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .gesture-library-card {
+        min-height: 0;
+    }
 }
