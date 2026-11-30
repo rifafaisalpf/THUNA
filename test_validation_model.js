@@ -137,7 +137,7 @@ function main() {
     console.log(`Labels: ${JSON.stringify(countByLabel(recordings))}`);
     console.log(`Intentional recordings: ${intentional.length}`);
     console.log(`UNCLEAR recordings: ${unclear.length}`);
-    console.log('Production classifier.js was not modified for this validation report.');
+    console.log('Production classifier.js is evaluated as shipped; this report does not tune it.');
     console.log('');
 
     const entries = intentional.map((recording) => ({

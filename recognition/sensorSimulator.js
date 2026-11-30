@@ -11,19 +11,42 @@
     const SAMPLE_INTERVAL_MS = 1000 / SAMPLE_RATE_HZ;
     const DEG_TO_RAD = Math.PI / 180;
 
+    const FOOD_RADIUS_DEG = 24;
+    const FOOD_FREQUENCY_HZ = 0.85;
+    const FOOD_TURNS = 2;
+    const FOOD_ACTIVE_MS = Math.round((FOOD_TURNS / FOOD_FREQUENCY_HZ) * 1000);
+
     /**
      * Axis mapping matching hardware/esp32_firmware.ino + Arduino reference:
      *   - YES (wrist nod up/down)        -> pitch (gy)
      *   - NO (wrist shake left/right)    -> yaw   (gz)
      *   - I NEED FOOD (2 wrist circles)  -> roll + pitch (gx + gy, 90 deg phase)
+     *
+     * FOOD is two complete circles in the same direction. FOOD is an
+     * anticlockwise alias for the UI; the explicit profiles allow either
+     * direction to be tested.
      */
     const GESTURE_PROFILES = {
         IDLE: 'IDLE',
         YES: 'YES',
         NO: 'NO',
         FOOD: 'FOOD',
+        FOOD_CLOCKWISE: 'FOOD_CLOCKWISE',
+        FOOD_ANTICLOCKWISE: 'FOOD_ANTICLOCKWISE',
         UNCLEAR: 'UNCLEAR'
     };
+
+    function isFoodProfile(gesture) {
+        return gesture === GESTURE_PROFILES.FOOD ||
+            gesture === GESTURE_PROFILES.FOOD_CLOCKWISE ||
+            gesture === GESTURE_PROFILES.FOOD_ANTICLOCKWISE;
+    }
+
+    function defaultActiveMs(gesture) {
+        if (isFoodProfile(gesture)) return FOOD_ACTIVE_MS;
+        if (gesture === GESTURE_PROFILES.UNCLEAR) return 1500;
+        return 2000;
+    }
 
     function createSensorSimulator(options) {
         const opts = options || {};
@@ -73,16 +96,16 @@
                 const freq = 1.25;
                 const omega = 2 * Math.PI * freq;
                 gz = amp * omega * Math.cos(omega * tSeconds);
-            } else if (g === GESTURE_PROFILES.FOOD) {
-                // Circular motion in roll (gx) + pitch (gy): r = 24 deg, f = 0.85 Hz
-                // 2 full circles take ~2.35 s (~1.18 s per turn, within TURN_SEC_MIN..MAX)
-                const radius = 24;
-                const freq = 0.85;
-                const omega = 2 * Math.PI * freq;
-                rollDeg = radius * Math.cos(omega * tSeconds);
-                pitchDeg = radius * Math.sin(omega * tSeconds);
-                gx = -radius * omega * Math.sin(omega * tSeconds);
-                gy = radius * omega * Math.cos(omega * tSeconds);
+            } else if (isFoodProfile(g)) {
+                // Two complete circles in roll (gx) + pitch (gy), 90 deg phase.
+                // r = 24 deg, f = 0.85 Hz, so two turns take ~2.35 s.
+                const clockwise = g === GESTURE_PROFILES.FOOD_CLOCKWISE;
+                const sign = clockwise ? -1 : 1;
+                const omega = 2 * Math.PI * FOOD_FREQUENCY_HZ;
+                rollDeg = FOOD_RADIUS_DEG * Math.cos(omega * tSeconds);
+                pitchDeg = sign * FOOD_RADIUS_DEG * Math.sin(omega * tSeconds);
+                gx = -FOOD_RADIUS_DEG * omega * Math.sin(omega * tSeconds);
+                gy = sign * FOOD_RADIUS_DEG * omega * Math.cos(omega * tSeconds);
             } else if (g === GESTURE_PROFILES.UNCLEAR) {
                 // Mixed, irregular motion meant to be rejected by the classifier
                 const omega1 = 2 * Math.PI * 1.1;
@@ -120,12 +143,7 @@
             const cfg = config || {};
             const preStillMs = typeof cfg.preStillMs === 'number' ? cfg.preStillMs : 1000;
             const postStillMs = typeof cfg.postStillMs === 'number' ? cfg.postStillMs : 1200;
-            let activeMs = cfg.activeMs;
-            if (typeof activeMs !== 'number') {
-                if (gesture === GESTURE_PROFILES.FOOD) activeMs = 2353; // 2.0 turns at 0.85 Hz
-                else if (gesture === GESTURE_PROFILES.UNCLEAR) activeMs = 1500;
-                else activeMs = 2000; // 2.5 cycles at 1.25 Hz
-            }
+            const activeMs = typeof cfg.activeMs === 'number' ? cfg.activeMs : defaultActiveMs(gesture);
 
             const stepMs = cfg.stepMs || 20;
             const t0 = typeof cfg.startTimestamp === 'number' ? cfg.startTimestamp : 1000;
@@ -193,7 +211,7 @@
             const preStillMs = typeof optsSeq.preStillMs === 'number' ? optsSeq.preStillMs : 1000;
             const activeMs = typeof optsSeq.activeMs === 'number'
                 ? optsSeq.activeMs
-                : (gesture === GESTURE_PROFILES.FOOD ? 2353 : 2000);
+                : defaultActiveMs(gesture);
 
             if (simulationInterval === null) {
                 start();
@@ -240,6 +258,10 @@
     return {
         GESTURE_PROFILES,
         SAMPLE_RATE_HZ,
+        FOOD_RADIUS_DEG,
+        FOOD_FREQUENCY_HZ,
+        FOOD_TURNS,
+        FOOD_ACTIVE_MS,
         createSensorSimulator,
         start: defaultInstance.start,
         stop: defaultInstance.stop,

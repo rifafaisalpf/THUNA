@@ -10,6 +10,9 @@
     const configModule = (typeof module === 'object' && module.exports)
         ? require('./config')
         : root.thunaConfig;
+    const circleModule = (typeof module === 'object' && module.exports)
+        ? require('./circleAnalysis')
+        : root.thunaCircleAnalysis;
 
     const cfg = configModule.THUNA_CONFIG.analysis;
     const validationCfg = configModule.THUNA_CONFIG.validation || {};
@@ -238,131 +241,12 @@
     }
 
     /**
-     * Robust circular trajectory analysis.
-     *
-     * The previous version used a mean centre, a 15% radius cut and only the
-     * net phase wind. That under-counted real FOOD attempts: a genuine loop can
-     * be off-centre, have uneven radius, or reverse briefly. This version uses
-     * a median centre, a small radius cut, unwrapped phase span, absolute
-     * travel, quadrant coverage and smoothness. The chosen `turns` value is
-     * the larger of net and unwrapped-span turns, only when winding is smooth.
+     * Circular trajectory analysis shared with the production classifier.
+     * `turns` now means completed revolutions with consistent direction, not
+     * rounded net phase winding.
      */
-    function analyseCircle(rollValues, pitchValues) {
-        const out = {
-            windDeg: 0,
-            netTurns: 0,
-            absoluteTurns: 0,
-            spanTurns: 0,
-            turns: 0,
-            turnsForModel: 0,
-            roundedTurns: 0,
-            turnDeviation: 0,
-            direction: 'none',
-            roundness: 0,
-            radiusCv: 0,
-            smoothness: 0,
-            quadrantsVisited: 0,
-            phaseCoverage: 0,
-            phaseBreaks: 0,
-            centreMode: cfg.CIRCLE_CENTRE || 'median',
-            radiusFraction: cfg.CIRCLE_RADIUS_FRACTION,
-            minRadiusDeg: 0,
-            maxStepDeg: cfg.CIRCLE_MAX_STEP_DEG
-        };
-
-        const n = Math.min(rollValues.length, pitchValues.length);
-        if (n < 3) return out;
-
-        const rolls = rollValues.slice(0, n);
-        const pitches = pitchValues.slice(0, n);
-        const cr = centreOf(rolls, out.centreMode);
-        const cp = centreOf(pitches, out.centreMode);
-        const rr = rangeOf(rolls);
-        const rp = rangeOf(pitches);
-        const maxRange = Math.max(rr, rp);
-        if (maxRange <= 0) return out;
-
-        const minRad = Math.max(
-            cfg.CIRCLE_MIN_RAD_DEG || 0.5,
-            (cfg.CIRCLE_RADIUS_FRACTION || 0.05) * maxRange
-        );
-        const maxStep = cfg.CIRCLE_MAX_STEP_DEG || 150;
-
-        let wind = 0;
-        let sumAbs = 0;
-        let unwrapped = 0;
-        let firstUnwrapped = null;
-        let lastUnwrapped = 0;
-        let prev = 0;
-        let have = false;
-        let validPoints = 0;
-        let breaks = 0;
-        const radii = [];
-        const quadrantCounts = [0, 0, 0, 0];
-
-        for (let i = 0; i < n; i++) {
-            const dr = rolls[i] - cr;
-            const dp = pitches[i] - cp;
-            const radius = Math.hypot(dr, dp);
-            radii.push(radius);
-
-            if (radius < minRad) {
-                have = false;
-                continue;
-            }
-
-            const phi = Math.atan2(dp, dr) * RAD_TO_DEG;
-            const quadrant = (phi >= 0 && phi < 90) ? 0
-                : (phi >= 90 && phi < 180) ? 1
-                    : (phi >= -180 && phi < -90) ? 2
-                        : 3;
-            quadrantCounts[quadrant] += 1;
-            validPoints += 1;
-
-            if (have) {
-                let delta = phi - prev;
-                while (delta > 180) delta -= 360;
-                while (delta < -180) delta += 360;
-
-                if (Math.abs(delta) < maxStep) {
-                    wind += delta;
-                    sumAbs += Math.abs(delta);
-                    unwrapped += delta;
-                } else {
-                    breaks += 1;
-                }
-            } else {
-                firstUnwrapped = phi;
-                unwrapped = phi;
-            }
-
-            prev = phi;
-            have = true;
-            lastUnwrapped = unwrapped;
-        }
-
-        const avgRadius = mean(radii);
-        out.windDeg = wind;
-        out.netTurns = Math.abs(wind) / 360;
-        out.absoluteTurns = sumAbs / 360;
-        out.spanTurns = firstUnwrapped === null
-            ? 0
-            : Math.abs(lastUnwrapped - firstUnwrapped) / 360;
-        out.turnsForModel = Math.max(out.netTurns, out.spanTurns);
-        out.turns = out.turnsForModel;
-        out.roundedTurns = Math.round(out.turns);
-        out.turnDeviation = Math.abs(out.turns - out.roundedTurns);
-        out.direction = Math.abs(wind) < 30
-            ? 'none'
-            : (wind > 0 ? 'anticlockwise' : 'clockwise');
-        out.roundness = Math.min(rr, rp) / maxRange;
-        out.radiusCv = avgRadius > 0 ? stdDev(radii, avgRadius) / avgRadius : 0;
-        out.smoothness = sumAbs > 0 ? Math.abs(wind) / sumAbs : 0;
-        out.quadrantsVisited = quadrantCounts.filter((count) => count > 0).length;
-        out.phaseCoverage = validPoints / n;
-        out.phaseBreaks = breaks;
-        out.minRadiusDeg = minRad;
-        return out;
+    function analyseCircle(rollValues, pitchValues, timestamps) {
+        return circleModule.analyseFoodCircles(rollValues, pitchValues, timestamps);
     }
 
     /** Analyse one saved recording without changing recognition behaviour. */
@@ -450,7 +334,7 @@
                 pitch: swings.pitch.cycles,
                 yaw: swings.yaw.cycles
             },
-            circle: analyseCircle(series.roll, series.pitch),
+            circle: analyseCircle(series.roll, series.pitch, timestamps),
             amplitude: {
                 variation: dominantSwing.amplitudeVariation,
                 peakGyro: Math.max(ranges.gx, ranges.gy, ranges.gz)

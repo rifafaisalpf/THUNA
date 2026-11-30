@@ -91,7 +91,9 @@ function testSimulatedClassification() {
     for (const [profile, message] of [
         ['YES', 'YES'],
         ['NO', 'NO'],
-        ['FOOD', 'I NEED FOOD']
+        ['FOOD', 'I NEED FOOD'],
+        ['FOOD_CLOCKWISE', 'I NEED FOOD'],
+        ['FOOD_ANTICLOCKWISE', 'I NEED FOOD']
     ]) {
         const results = runSimulatedGesture(profile);
         assert.equal(results.length, 1, `${profile} should produce one recording`);

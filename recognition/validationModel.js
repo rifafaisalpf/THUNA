@@ -108,10 +108,10 @@
         function isCircularCandidate(metrics) {
             const c = metrics.circle;
             const candidate = cfg.FOOD.candidate || {};
-            const primaryTurns = Math.max(c.netTurns, c.spanTurns);
             return c.roundness >= (candidate.minRoundness || 0.45) &&
-                primaryTurns >= (candidate.minNetOrSpanTurns || 0.65) &&
-                c.smoothness >= (candidate.minSmoothness || 0.25);
+                c.absoluteTurns >= (candidate.minAbsoluteTurns || 0.80) &&
+                c.quadrantsVisited >= (candidate.minQuadrants || 3) &&
+                c.phaseCoverage >= (candidate.minPhaseCoverage || 0.60);
         }
 
         function isCircularLike(metrics) {
@@ -124,7 +124,7 @@
         function classifyFood(metrics, checks) {
             const food = cfg.FOOD;
             const c = metrics.circle;
-            const primaryTurns = Math.max(c.netTurns, c.spanTurns);
+            const completedTurns = c.completedTurns;
             const combinedRange = Math.max(metrics.ranges.roll, metrics.ranges.pitch);
 
             function check(name, pass, detail) {
@@ -137,8 +137,13 @@
                 `max(R,P) ${fmt(combinedRange)}°, need ${fmt(food.minCombinedRangeDeg)}°`);
             check('food roundness', c.roundness >= food.minRoundness,
                 `roundness ${fmt(c.roundness, 2)}, need ${fmt(food.minRoundness, 2)}`);
-            check('food robust turns', between(primaryTurns, food.turns),
-                `turns ${fmt(primaryTurns, 2)}, allowed ${fmt(food.turns.min, 2)}–${fmt(food.turns.max, 2)}`);
+            check('food completed turns', between(completedTurns, food.turns),
+                `turns ${fmt(completedTurns, 2)}, allowed ${fmt(food.turns.min, 2)}–${fmt(food.turns.max, 2)}`);
+            check('food consistent direction',
+                food.requireConsistentDirection === false || c.directionConsistent,
+                `directions [${c.turnDirections.join(',') || '-'}], ${c.direction}`);
+            check('food no extra arc', c.residualTurns <= (food.maxResidualTurns || 0.25),
+                `residual ${fmt(c.residualTurns, 2)} turns, max ${fmt(food.maxResidualTurns || 0.25, 2)}`);
             check('food radius consistency', c.radiusCv <= food.maxRadiusCv,
                 `radius CV ${fmt(c.radiusCv, 2)}, max ${fmt(food.maxRadiusCv, 2)}`);
             check('food smooth winding', c.smoothness >= food.minSmoothness,
@@ -194,16 +199,21 @@
             const candidate = isCircularCandidate(metrics);
             const circularLike = isCircularLike(metrics);
 
+            let circularFailure = null;
             if (cfg.FOOD_FIRST && candidate) {
                 const foodChecks = [];
                 if (classifyFood(metrics, foodChecks)) {
-                    const detail = `turns=${fmt(Math.max(metrics.circle.netTurns, metrics.circle.spanTurns), 2)} ` +
+                    const detail = `turns=${fmt(metrics.circle.completedTurns, 2)} ` +
+                        `dir=${metrics.circle.direction} ` +
                         `round=${fmt(metrics.circle.roundness, 2)} smooth=${fmt(metrics.circle.smoothness, 2)}`;
                     checks.push.apply(checks, foodChecks);
                     return accepted('FOOD', metrics, checks, detail);
                 }
                 checks.push.apply(checks, foodChecks);
-                return rejected(`ambiguous circular movement: ${firstFailure(foodChecks)}`, metrics, checks);
+                circularFailure = `ambiguous circular movement: ${firstFailure(foodChecks)}`;
+                if (metrics.circle.completedTurns >= 2 && !metrics.circle.directionConsistent) {
+                    return rejected(circularFailure, metrics, checks);
+                }
             }
 
             let linearFailure = null;
@@ -219,7 +229,8 @@
             }
 
             if (candidate || circularLike) {
-                return rejected('ambiguous circular movement: no FOOD or linear gesture matched', metrics, checks);
+                return rejected(circularFailure ||
+                    'ambiguous circular movement: no FOOD or linear gesture matched', metrics, checks);
             }
 
             return rejected(linearFailure || 'movement not clear', metrics, checks);

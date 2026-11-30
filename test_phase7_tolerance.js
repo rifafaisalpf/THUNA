@@ -46,10 +46,35 @@ function gestureSample(tSec, kind, opts, timestamp) {
         roll = opts.coupling * 0.5 * amp * Math.sin(omega * tSec);
         gx = opts.coupling * 0.5 * amp * omega * Math.cos(omega * tSec);
     } else if (kind === 'FOOD') {
-        roll = amp * Math.cos(omega * tSec);
-        pitch = amp * Math.sin(omega * tSec);
-        gx = -amp * omega * Math.sin(omega * tSec);
-        gy = amp * omega * Math.cos(omega * tSec);
+        const turns = opts.turns === undefined ? 2 : opts.turns;
+        const direction = opts.direction === undefined ? 1 : opts.direction;
+        const rate = 2 * Math.PI * turns / opts.activeSec;
+        const angle = rate * tSec;
+        roll = amp * Math.cos(angle);
+        pitch = direction * amp * Math.sin(angle);
+        gx = -amp * rate * Math.sin(angle);
+        gy = direction * amp * rate * Math.cos(angle);
+    } else if (kind === 'FOOD_MIXED') {
+        const phase = Math.max(0, Math.min(1, tSec / opts.activeSec));
+        const firstHalf = phase < 0.5;
+        const initialDirection = opts.direction === undefined ? 1 : opts.direction;
+        const direction = firstHalf ? initialDirection : -initialDirection;
+        const rate = 2 * Math.PI * 2 / opts.activeSec; // one turn in each half
+        const angle = rate * (firstHalf ? tSec : tSec - opts.activeSec / 2);
+        roll = amp * Math.cos(angle);
+        pitch = direction * amp * Math.sin(angle);
+        gx = -amp * rate * Math.sin(angle);
+        gy = direction * amp * rate * Math.cos(angle);
+    } else if (kind === 'FOOD_ARC') {
+        const phase = Math.max(0, Math.min(1, tSec / opts.activeSec));
+        const goingOut = phase < 0.5;
+        const progress = 0.9 * (goingOut ? 2 * phase : 2 * (1 - phase));
+        const rate = (goingOut ? 1 : -1) * 2 * Math.PI * 0.9 * 2 / opts.activeSec;
+        const angle = 2 * Math.PI * progress;
+        roll = amp * Math.cos(angle);
+        pitch = amp * Math.sin(angle);
+        gx = -amp * Math.sin(angle) * rate;
+        gy = amp * Math.cos(angle) * rate;
     } else if (kind === 'ONE_SWEEP') {
         const halfPi = Math.PI / 2;
         pitch = amp * Math.sin(halfPi * tSec / opts.activeSec);
@@ -195,15 +220,64 @@ function testSmallNoWithCoupling() {
     assert.equal(result.gesture, 'NO');
 }
 
-function testApproximateFood() {
-    const result = classify('FOOD', {
-        amplitude: 22,
-        frequency: 0.85,
+function foodOptions(direction, turns) {
+    const activeMs = Math.round((turns / 0.85) * 1000);
+    return {
+        amplitude: 24,
+        direction,
+        turns,
         coupling: 0,
-        activeMs: 2000 // 1.7 turns at 0.85 Hz
+        activeMs,
+        activeSec: activeMs / 1000
+    };
+}
+
+function testTwoCompleteFoodCircles() {
+    for (const direction of [1, -1]) {
+        const result = classify('FOOD', foodOptions(direction, 2));
+        assert.equal(result.recognized, true,
+            `two ${direction > 0 ? 'anticlockwise' : 'clockwise'} circles should be recognised: ${result.reason}`);
+        assert.equal(result.gesture, 'FOOD');
+        assert.equal(result.metrics.food.completedTurns, 2);
+        assert.equal(result.metrics.food.directionConsistent, true);
+    }
+}
+
+function testWrongTurnCountsRejected() {
+    for (const turns of [1, 1.7, 2.3, 3]) {
+        const result = classify('FOOD', foodOptions(1, turns));
+        assert.equal(result.recognized, false, `${turns} circles must not be FOOD`);
+        assert.notEqual(result.gesture, 'FOOD');
+    }
+}
+
+function testMixedFoodDirectionsRejected() {
+    const activeMs = Math.round((2 / 0.85) * 1000);
+    for (const [kind, direction] of [['FOOD_MIXED', 1], ['FOOD_MIXED', -1]]) {
+        const result = classify(kind, {
+            amplitude: 24,
+            direction,
+            coupling: 0,
+            activeMs,
+            activeSec: activeMs / 1000
+        });
+        assert.equal(result.recognized, false, `${kind} must be rejected: ${result.reason}`);
+        assert.notEqual(result.gesture, 'FOOD');
+        assert.equal(result.metrics.food.directionConsistent, false);
+    }
+}
+
+function testBackAndForthArcRejected() {
+    const activeMs = Math.round((2 / 0.85) * 1000);
+    const result = classify('FOOD_ARC', {
+        amplitude: 24,
+        coupling: 0,
+        activeMs,
+        activeSec: activeMs / 1000
     });
-    assert.equal(result.recognized, true, `~1.7 turn FOOD should be recognised: ${result.reason}`);
-    assert.equal(result.gesture, 'FOOD');
+    assert.equal(result.recognized, false, `back-and-forth arc must be rejected: ${result.reason}`);
+    assert.notEqual(result.gesture, 'FOOD');
+    assert.equal(result.metrics.food.completedTurns, 0);
 }
 
 function testRandomMovementRejected() {
@@ -242,6 +316,7 @@ function testDiagnostics() {
     assert.ok(Array.isArray(result.diagnostics.checks), 'checks array should be present');
     assert.ok(result.diagnostics.ranges.yaw > 0, 'yaw range should be reported');
     assert.ok(result.diagnostics.swingThresholds.yaw > 0, 'relative swing threshold should be reported');
+    assert.ok(result.diagnostics.food, 'shared food circle diagnostics should be reported');
 }
 
 testConfigurableStartThreshold();
@@ -249,7 +324,10 @@ testAdaptiveStartThreshold();
 testRestNoiseEstimate();
 testSmallYesWithCoupling();
 testSmallNoWithCoupling();
-testApproximateFood();
+testTwoCompleteFoodCircles();
+testWrongTurnCountsRejected();
+testMixedFoodDirectionsRejected();
+testBackAndForthArcRejected();
 testRandomMovementRejected();
 testUnclearRejected();
 testDiagnostics();

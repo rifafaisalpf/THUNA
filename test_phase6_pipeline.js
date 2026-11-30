@@ -40,6 +40,7 @@ function testBrowserGlobalExposure() {
 
     const files = [
         'config.js',
+        'circleAnalysis.js',
         'sensorReceiver.js',
         'sensorProcessor.js',
         'gestureRecorder.js',
@@ -56,6 +57,7 @@ function testBrowserGlobalExposure() {
     });
 
     assert.ok(context.thunaConfig, 'config should be exposed as a browser global');
+    assert.ok(context.thunaCircleAnalysis, 'circle analysis should be exposed as a browser global');
     assert.ok(context.thunaSensorReceiver, 'receiver should be exposed as a browser global');
     assert.ok(context.thunaSensorProcessor, 'processor should be exposed as a browser global');
     assert.ok(context.thunaGestureRecorder, 'recorder should be exposed as a browser global');

@@ -49,19 +49,24 @@
             YAW_SWING_DEG: 6,
             LR_MIN_RANGE: 10,
 
-            // FOOD — approximately two circular movements
-            CIRCLE_CAND_DEG: 180,       // 0.5 turn is enough to start circle analysis
-            CIRCLE_MIN_RAD_DEG: 6,
-            CIRCLE_MAX_STEP_DEG: 150,
-            TURN_TOLERANCE: 0.6,        // Accept ~1.4-2.6 turns as "two circles"
-            ROUND_RATIO: 0.40,
-            RADIUS_CV_MAX: 0.60,
-            SMOOTH_RATIO: 0.65,
-            TURN_SEC_MIN: 0.3,
-            TURN_SEC_MAX: 4.0,
-            REQUIRED_CIRCLES: 2,
-            INVERT_CIRCLE: false,
-            FOOD_DIRECTION: 0           // 0 = either, 1 = anticlockwise, -1 = clockwise
+            // FOOD — exactly two complete circles in the same direction.
+            // Geometry/sampling rules only; not derived from old FOOD recordings.
+            FOOD_MIN_AXIS_RANGE_DEG: 10,        // Both roll and pitch must move
+            FOOD_MIN_ROUNDNESS: 0.50,           // Circle must use both axes
+            FOOD_MIN_RADIUS_DEG: 2,             // Absolute radius noise floor
+            FOOD_RADIUS_FRACTION: 0.05,         // Radius gate relative to loop size
+            FOOD_MAX_RADIUS_CV: 1.00,           // Loose geometry guard
+            FOOD_MAX_PHASE_STEP_DEG: 150,       // Sampling discontinuity guard
+            FOOD_REVERSAL_TOLERANCE_DEG: 45,    // Allow small corrections, not a reverse circle
+            FOOD_TURN_CLOSURE_TOLERANCE_DEG: 20, // Sampling/trim tolerance for a closed loop
+            FOOD_MAX_PHASE_GAP_MS: 250,         // Pause allowed between two circles
+            FOOD_MAX_PARTIAL_TURN: 0.25,        // Reject a significant third arc
+            FOOD_MIN_PHASE_COVERAGE: 0.60,      // Enough valid circle samples
+            FOOD_MIN_QUADRANTS: 3,              // Line-like motion is not a circle
+            FOOD_CANDIDATE_MIN_ABS_TURNS: 0.75, // Route circular-looking motion to FOOD checks
+            FOOD_REQUIRED_TURNS: 2,             // Exactly two completed revolutions
+            FOOD_TURN_SEC_MIN: 0.30,            // Same plausibility floor as CYCLE_SEC_MIN
+            FOOD_TURN_SEC_MAX: 4.0              // Same plausibility ceiling as CYCLE_SEC_MAX
         },
 
         recorder: {
@@ -140,7 +145,9 @@
             FOOD: {
                 axes: ['roll', 'pitch'],
                 minCombinedRangeDeg: 25,
-                turns: { min: 1.1, max: 2.4 },
+                turns: { min: 2, max: 2 },
+                requireConsistentDirection: true,
+                maxResidualTurns: 0.25,
                 minRoundness: 0.45,
                 maxRadiusCv: 0.85,
                 minSmoothness: 0.35,
@@ -148,9 +155,9 @@
                 minPhaseCoverage: 0.60,
                 candidate: {
                     minRoundness: 0.45,
-                    minNetOrSpanTurns: 0.65,
-                    minSmoothness: 0.25,
-                    minAbsoluteTurns: 0.80
+                    minAbsoluteTurns: 0.80,
+                    minQuadrants: 3,
+                    minPhaseCoverage: 0.60
                 }
             },
 

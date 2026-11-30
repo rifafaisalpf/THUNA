@@ -11,8 +11,11 @@
         ? require('./config')
         : root.thunaConfig;
 
+    const circleModule = (typeof module === 'object' && module.exports)
+        ? require('./circleAnalysis')
+        : root.thunaCircleAnalysis;
+
     const DEFAULT_THRESHOLDS = Object.assign({}, configModule.THUNA_CONFIG.classifier);
-    const RAD_TO_DEG = 180 / Math.PI;
 
     const MESSAGES = {
         YES: 'YES',
@@ -245,67 +248,32 @@
             const pitchSwing = swingThreshold(rangeP, cfg.PITCH_SWING_DEG, cfg);
             const yawSwing = swingThreshold(rangeY, cfg.YAW_SWING_DEG, cfg);
 
-            // Circle geometry around the centre of the movement.
-            let cr = 0;
-            let cp = 0;
-            for (let i = a; i <= b; i++) {
-                cr += sR[i];
-                cp += sP[i];
-            }
-            cr /= n;
-            cp /= n;
-
-            let wind = 0;
-            let sumAbs = 0;
-            let prev = 0;
-            let radSum = 0;
-            let radSq = 0;
-            let have = false;
-
-            for (let i = a; i <= b; i++) {
-                const dr = sR[i] - cr;
-                const dp = sP[i] - cp;
-                const rad = Math.hypot(dr, dp);
-                radSum += rad;
-                radSq += rad * rad;
-                if (rad < cfg.CIRCLE_MIN_RAD_DEG) {
-                    have = false;
-                    continue;
-                }
-                const phi = Math.atan2(dp, dr) * RAD_TO_DEG;
-                if (have) {
-                    let d = phi - prev;
-                    while (d > 180) d -= 360;
-                    while (d < -180) d += 360;
-                    if (Math.abs(d) < cfg.CIRCLE_MAX_STEP_DEG) {
-                        wind += d;
-                        sumAbs += Math.abs(d);
-                    }
-                }
-                prev = phi;
-                have = true;
-            }
-
-            const meanRad = radSum / n;
-            const variance = radSq / n - meanRad * meanRad;
-            const radCv = Math.sqrt(variance > 0 ? variance : 0) / (meanRad > 0.1 ? meanRad : 0.1);
+            // Shared circular analysis: count completed revolutions per
+            // direction instead of relying on the overall net winding.
+            const foodCircle = circleModule.analyseFoodCircles(
+                sR.slice(a, b + 1),
+                sP.slice(a, b + 1),
+                sT.slice(a, b + 1),
+                cfg
+            );
 
             const ud = analyseSwings(sP, sT, a, b, pitchSwing, cfg);
             const lr = analyseSwings(sY, sT, a, b, yawSwing, cfg);
 
             const udCycles = ud.n / 2;
             const lrCycles = lr.n / 2;
-            const circles = wind / 360.0;
 
             const pitchDominance = rangeP / Math.max(rangeY, rangeR, 0.1);
             const yawDominance = rangeY / Math.max(rangeP, rangeR, 0.1);
 
             const dbg =
-                `circles ${circles.toFixed(2)} | pitch ${ud.n} swings/${udCycles.toFixed(1)} cycles | ` +
+                `completed turns ${foodCircle.completedTurns} [${foodCircle.turnDirections.join(',') || '-'}] ` +
+                `net ${foodCircle.netTurns.toFixed(2)} abs ${foodCircle.absoluteTurns.toFixed(2)} ` +
+                `residual ${foodCircle.residualTurns.toFixed(2)} | ` +
+                `pitch ${ud.n} swings/${udCycles.toFixed(1)} cycles | ` +
                 `yaw ${lr.n} swings/${lrCycles.toFixed(1)} cycles | ` +
                 `range R${rangeR.toFixed(0)} P${rangeP.toFixed(0)} Y${rangeY.toFixed(0)} | ` +
-                `dominance P${pitchDominance.toFixed(2)} Y${yawDominance.toFixed(2)} | ` +
-                `peaks >= P${pitchSwing.toFixed(1)}° Y${yawSwing.toFixed(1)}° | ${activeSec.toFixed(1)}s`;
+                `dominance P${pitchDominance.toFixed(2)} Y${yawDominance.toFixed(2)} | ${activeSec.toFixed(1)}s`;
 
             let gesture = null;
             let message = null;
@@ -316,40 +284,57 @@
                 return failed ? `${failed.name}: ${failed.detail}` : why;
             }
 
-            if (Math.abs(wind) >= cfg.CIRCLE_CAND_DEG) {
-                // FOOD: approximately two circles, not geometrically perfect ones.
+            // A circular-looking trajectory is routed to FOOD checks before
+            // YES/NO, but it is accepted only after every FOOD check passes.
+            const circularCandidate = foodCircle.valid &&
+                foodCircle.ranges.roll >= cfg.FOOD_MIN_AXIS_RANGE_DEG &&
+                foodCircle.ranges.pitch >= cfg.FOOD_MIN_AXIS_RANGE_DEG &&
+                foodCircle.roundness >= cfg.FOOD_MIN_ROUNDNESS &&
+                foodCircle.quadrantsVisited >= cfg.FOOD_MIN_QUADRANTS &&
+                foodCircle.phaseCoverage >= cfg.FOOD_MIN_PHASE_COVERAGE &&
+                foodCircle.absoluteTurns >= cfg.FOOD_CANDIDATE_MIN_ABS_TURNS;
+
+            if (circularCandidate) {
                 branchChecks = [];
-                const t = Math.abs(wind) / 360.0;
-                const turns = Math.round(t);
-                const cw = (wind < 0) !== cfg.INVERT_CIRCLE;
-                const perTurnSec = turns > 0 ? activeSec / turns : 0;
+                const durations = foodCircle.turnDurationsSec;
+                const speedsOk = durations.length === cfg.FOOD_REQUIRED_TURNS &&
+                    durations.every((seconds) =>
+                        seconds >= cfg.FOOD_TURN_SEC_MIN && seconds <= cfg.FOOD_TURN_SEC_MAX);
 
-                check('circle started', turns >= 1, `${turns} whole turns inferred from ${t.toFixed(2)}`);
-                check('circle turn tolerance', Math.abs(t - turns) <= cfg.TURN_TOLERANCE,
-                    `${Math.abs(t - turns).toFixed(2)} turns from whole, allowed ${cfg.TURN_TOLERANCE}`);
-                check('circle round enough',
-                    Math.min(rangeR, rangeP) >= cfg.ROUND_RATIO * Math.max(rangeR, rangeP),
-                    `R${rangeR.toFixed(0)}° P${rangeP.toFixed(0)}°, need ${cfg.ROUND_RATIO}`);
-                check('circle radius even', radCv <= cfg.RADIUS_CV_MAX,
-                    `radius CV ${radCv.toFixed(2)}, max ${cfg.RADIUS_CV_MAX}`);
-                check('circle smooth', Math.abs(wind) >= cfg.SMOOTH_RATIO * sumAbs,
-                    `net ${Math.abs(wind).toFixed(0)}° vs total ${sumAbs.toFixed(0)}°`);
-                check('circle speed', turns > 0 && perTurnSec >= cfg.TURN_SEC_MIN && perTurnSec <= cfg.TURN_SEC_MAX,
-                    `${perTurnSec.toFixed(2)} s/turn, allowed ${cfg.TURN_SEC_MIN}-${cfg.TURN_SEC_MAX}`);
-                check('exactly two circles', turns === cfg.REQUIRED_CIRCLES,
-                    `${turns} circles, need ${cfg.REQUIRED_CIRCLES}`);
+                check('food two-axis range',
+                    foodCircle.ranges.roll >= cfg.FOOD_MIN_AXIS_RANGE_DEG &&
+                    foodCircle.ranges.pitch >= cfg.FOOD_MIN_AXIS_RANGE_DEG,
+                    `R${foodCircle.ranges.roll.toFixed(0)}° P${foodCircle.ranges.pitch.toFixed(0)}°, ` +
+                    `need ${cfg.FOOD_MIN_AXIS_RANGE_DEG}° each`);
+                check('food round enough', foodCircle.roundness >= cfg.FOOD_MIN_ROUNDNESS,
+                    `roundness ${foodCircle.roundness.toFixed(2)}, need ${cfg.FOOD_MIN_ROUNDNESS}`);
+                check('food radius even', foodCircle.radiusCv <= cfg.FOOD_MAX_RADIUS_CV,
+                    `radius CV ${foodCircle.radiusCv.toFixed(2)}, max ${cfg.FOOD_MAX_RADIUS_CV}`);
+                check('food phase coverage', foodCircle.phaseCoverage >= cfg.FOOD_MIN_PHASE_COVERAGE,
+                    `coverage ${foodCircle.phaseCoverage.toFixed(2)}, need ${cfg.FOOD_MIN_PHASE_COVERAGE}`);
+                check('food quadrant coverage', foodCircle.quadrantsVisited >= cfg.FOOD_MIN_QUADRANTS,
+                    `${foodCircle.quadrantsVisited} quadrants, need ${cfg.FOOD_MIN_QUADRANTS}`);
+                check('food exactly two complete circles',
+                    foodCircle.completedTurns === cfg.FOOD_REQUIRED_TURNS,
+                    `${foodCircle.completedTurns} completed, need ${cfg.FOOD_REQUIRED_TURNS}`);
+                check('food consistent direction', foodCircle.directionConsistent,
+                    `directions [${foodCircle.turnDirections.join(',') || '-'}], ${foodCircle.direction}`);
+                check('food no extra arc',
+                    foodCircle.residualTurns <= cfg.FOOD_MAX_PARTIAL_TURN,
+                    `residual ${foodCircle.residualTurns.toFixed(2)} turns, max ${cfg.FOOD_MAX_PARTIAL_TURN}`);
+                check('food turn speed', speedsOk,
+                    `turn times [${durations.map((value) => value.toFixed(2)).join(',') || '-'}]s, ` +
+                    `allowed ${cfg.FOOD_TURN_SEC_MIN}-${cfg.FOOD_TURN_SEC_MAX}s`);
 
-                if (cfg.FOOD_DIRECTION === 1) {
-                    check('anticlockwise circles', !cw, cw ? 'clockwise' : 'anticlockwise');
-                } else if (cfg.FOOD_DIRECTION === -1) {
-                    check('clockwise circles', cw, cw ? 'clockwise' : 'anticlockwise');
-                }
-
-                if (checks.every((item) => item.pass)) {
+                if (branchChecks.every((item) => item.pass)) {
                     gesture = 'FOOD';
                     message = MESSAGES.FOOD;
+                } else {
+                    why = firstFailure();
                 }
-            } else {
+            }
+
+            if (!message) {
                 // YES: predominantly vertical, natural axis coupling allowed.
                 if (big >= cfg.MIN_RANGE_DEG) {
                     branchChecks = [];
@@ -414,7 +399,16 @@
                 reason: message !== null ? null : firstFailure(),
                 debug: dbg,
                 metrics: {
-                    circles,
+                    food: {
+                        completedTurns: foodCircle.completedTurns,
+                        turnDirections: foodCircle.turnDirections.slice(),
+                        direction: foodCircle.direction,
+                        directionConsistent: foodCircle.directionConsistent,
+                        netTurns: foodCircle.netTurns,
+                        absoluteTurns: foodCircle.absoluteTurns,
+                        residualTurns: foodCircle.residualTurns,
+                        turnDurationsSec: foodCircle.turnDurationsSec.slice()
+                    },
                     udSwings: ud.n,
                     lrSwings: lr.n,
                     udCycles,
@@ -428,11 +422,12 @@
                     ranges: { roll: rangeR, pitch: rangeP, yaw: rangeY },
                     dominance: { pitch: pitchDominance, yaw: yawDominance },
                     swings: { pitch: ud.n, yaw: lr.n },
-                    cycles: { yes: udCycles, no: lrCycles, food: circles },
+                    cycles: { yes: udCycles, no: lrCycles, food: foodCircle.completedTurns },
                     swingThresholds: { pitch: pitchSwing, yaw: yawSwing },
                     consistent: { yes: ud.consistent, no: lr.consistent },
                     rhythmOk: { yes: ud.rhythmOk, no: lr.rhythmOk },
                     cycleSec: { yes: ud.cycleSec, no: lr.cycleSec },
+                    food: foodCircle,
                     checks
                 },
                 timestamp: nowTs

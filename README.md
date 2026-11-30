@@ -16,6 +16,12 @@ Our goal is to develop an accessible and easy-to-use communication interface tha
 - **Voice Output:** Designed to provide spoken output using text-to-speech.
 - **Modular Architecture:** Separates sensor data collection, gesture recognition and user interface functionality.
 
+## Gesture definitions
+
+- **YES:** wrist up/down movement.
+- **NO:** wrist left/right movement.
+- **FOOD:** exactly two complete circular wrist movements in the same direction, either clockwise or anticlockwise. Mixed-direction pairs are rejected.
+
 ## Technology Stack
 
 | Component | Technology |
