@@ -90,7 +90,19 @@
         }
 
         function toRecorderPoint(frame) {
+            // Keep the six raw MPU6050 channels alongside derived orientation so
+            // the classifier can measure gyroscope axis dominance live as well.
+            const raw = frame.raw || {};
+            const gyro = frame.gyro || {};
+            const pick = (value, fallback) =>
+                typeof value === 'number' && Number.isFinite(value) ? value : fallback;
             return {
+                ax: pick(raw.ax, 0),
+                ay: pick(raw.ay, 0),
+                az: pick(raw.az, 0),
+                gx: pick(raw.gx, pick(gyro.x, 0)),
+                gy: pick(raw.gy, pick(gyro.y, 0)),
+                gz: pick(raw.gz, pick(gyro.z, 0)),
                 roll: frame.roll,
                 pitch: frame.pitch,
                 yaw: frame.yaw,

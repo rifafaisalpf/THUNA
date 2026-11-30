@@ -683,6 +683,12 @@
     /** Adapt a saved recording to the existing classifier's input shape. */
     function toClassifierRecording(recording) {
         const samples = (recording.samples || []).map((sample) => ({
+            ax: Number(sample.ax) || 0,
+            ay: Number(sample.ay) || 0,
+            az: Number(sample.az) || 0,
+            gx: Number(sample.gx) || 0,
+            gy: Number(sample.gy) || 0,
+            gz: Number(sample.gz) || 0,
             roll: Number(sample.roll) || 0,
             pitch: Number(sample.pitch) || 0,
             yaw: Number(sample.yaw) || 0,
