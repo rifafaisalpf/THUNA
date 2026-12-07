@@ -5,7 +5,10 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# ESP32 Wi-Fi credentials. Keep secrets.example.h tracked; never commit secrets.h.
 hardware/secrets.h
+hardware/esp32_firmware/secrets.h
 
 # Gesture recordings (stored in app userData, never in the repository)
 gesture-recordings/

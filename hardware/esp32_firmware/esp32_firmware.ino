@@ -3,8 +3,10 @@
 
   Responsibility:
     - Initialise and read raw 6-axis motion data from the MPU6050 over I2C.
-    - Connect to local Wi-Fi using credentials in hardware/secrets.h.
-    - Expose raw readings as JSON over HTTP at GET /sensor.
+    - Connect to local Wi-Fi using secrets.h in this sketch folder (copy
+      secrets.example.h to secrets.h and add your own credentials).
+    - Expose raw readings as JSON over HTTP at GET /sensor and a readiness
+      probe at GET /health.
 
   Architecture constraint:
     - All sensor filtering, calibration, gesture recording, and gesture
@@ -23,7 +25,12 @@
 #include <Wire.h>
 #include <WiFi.h>
 #include <WebServer.h>
-#include "secrets.h"
+
+#if __has_include("secrets.h")
+  #include "secrets.h"
+#else
+  #error "secrets.h is missing. Copy hardware/esp32_firmware/secrets.example.h to hardware/esp32_firmware/secrets.h and add your Wi-Fi credentials."
+#endif
 
 #define MPU_ADDR 0x68
 #define SDA_PIN  21
@@ -58,6 +65,7 @@ unsigned long lastSampleMs = 0;
 unsigned long lastValidMs = 0;
 unsigned long lastMpuInitMs = 0;
 unsigned long lastWifiCheckMs = 0;
+bool wifiWasConnected = false;
 
 void mpuWrite(uint8_t reg, uint8_t val) {
   Wire.beginTransmission(MPU_ADDR);
@@ -186,7 +194,7 @@ void handleHealth() {
 
 void handleNotFound() {
   sendCorsHeaders();
-  server.send(404, "application/json", "{\"error\":\"Not found. Use GET /sensor\"}");
+  server.send(404, "application/json", "{\"error\":\"Not found. Use GET /health or GET /sensor\"}");
 }
 
 void setup() {
@@ -216,9 +224,11 @@ void setup() {
   Serial.println();
 
   if (WiFi.status() == WL_CONNECTED) {
+    wifiWasConnected = true;
     Serial.print("THUNA ESP32 IP: http://");
     Serial.println(WiFi.localIP());
     Serial.println("Raw sensor endpoint: /sensor");
+    Serial.println("Health endpoint: /health");
   } else {
     Serial.println("WiFi initial connection pending; will retry in loop().");
   }
@@ -239,7 +249,16 @@ void loop() {
     refreshSensor();
   }
 
-  if (WiFi.status() != WL_CONNECTED && now - lastWifiCheckMs >= WIFI_RETRY_INTERVAL_MS) {
+  bool wifiConnected = (WiFi.status() == WL_CONNECTED);
+  if (wifiConnected && !wifiWasConnected) {
+    Serial.print("WiFi connected. THUNA ESP32 IP: http://");
+    Serial.println(WiFi.localIP());
+  } else if (!wifiConnected && wifiWasConnected) {
+    Serial.println("WiFi connection lost. HTTP endpoints will resume after reconnect.");
+  }
+  wifiWasConnected = wifiConnected;
+
+  if (!wifiConnected && now - lastWifiCheckMs >= WIFI_RETRY_INTERVAL_MS) {
     lastWifiCheckMs = now;
     Serial.println("WiFi disconnected. Attempting reconnect...");
     WiFi.disconnect();
@@ -247,7 +266,7 @@ void loop() {
   }
 
   // LED stays lit only when Wi-Fi is connected and MPU6050 reads are healthy
-  bool healthy = (WiFi.status() == WL_CONNECTED) && sensorOk && (now - lastValidMs <= SENSOR_STALE_MS);
+  bool healthy = wifiConnected && sensorOk && (now - lastValidMs <= SENSOR_STALE_MS);
   digitalWrite(LED_PIN, healthy ? HIGH : LOW);
 
   server.handleClient();

@@ -92,7 +92,7 @@
 
     /**
      * Derive the /health endpoint from a valid /sensor endpoint. Both are
-     * served by hardware/esp32_firmware.ino.
+     * served by hardware/esp32_firmware/esp32_firmware.ino.
      * @param {string} hostOrUrl
      * @returns {string}
      */
@@ -331,7 +331,7 @@
                 return 'sensor not ready (HTTP 503). Check the MPU6050 wiring and power, then reconnect.';
             }
             if (response.status === 404) {
-                return 'GET /health was not found (HTTP 404). Upload the current hardware/esp32_firmware.ino.';
+                return 'GET /health was not found (HTTP 404). Upload the current hardware/esp32_firmware/esp32_firmware.ino.';
             }
             if (response.status >= 500) {
                 return `the board reported a server error (HTTP ${response.status}).`;
@@ -366,7 +366,7 @@
                 return 'MPU6050 data is stale or unavailable (HTTP 503). Check sensor wiring and power.';
             }
             if (response.status === 404) {
-                return 'GET /sensor was not found (HTTP 404). Upload the current hardware/esp32_firmware.ino.';
+                return 'GET /sensor was not found (HTTP 404). Upload the current hardware/esp32_firmware/esp32_firmware.ino.';
             }
             if (response.status >= 500) {
                 return detail
@@ -419,9 +419,23 @@
                 return;
             }
 
-            if (health && health.sensorOk === false) {
+            if (!health || typeof health !== 'object' || Array.isArray(health)) {
+                reportFailure(ERROR_CODES.HEALTH_ENDPOINT_FAILED,
+                    'ESP32 health check failed: GET /health did not return valid JSON. ' +
+                    'Confirm the IP belongs to the THUNA ESP32 and upload the current firmware.');
+                return;
+            }
+
+            if (health.sensorOk === false) {
                 reportFailure(ERROR_CODES.HEALTH_ENDPOINT_FAILED,
                     'ESP32 health check failed: sensorOk is false. Check the MPU6050 wiring and power.');
+                return;
+            }
+
+            if (health.sensorOk !== true) {
+                reportFailure(ERROR_CODES.HEALTH_ENDPOINT_FAILED,
+                    'ESP32 health check failed: /health did not confirm sensorOk=true. ' +
+                    'Upload the current hardware/esp32_firmware/esp32_firmware.ino.');
                 return;
             }
 
@@ -490,7 +504,9 @@
                 }
 
                 failure = {
-                    code: hasConnected ? ERROR_CODES.CONNECTION_LOST : ERROR_CODES.DEVICE_UNREACHABLE,
+                    code: hasConnected
+                        ? ERROR_CODES.CONNECTION_LOST
+                        : (timedOut ? ERROR_CODES.SENSOR_TIMEOUT : ERROR_CODES.DEVICE_UNREACHABLE),
                     message,
                     retry: true
                 };

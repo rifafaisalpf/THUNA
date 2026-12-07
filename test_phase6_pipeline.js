@@ -128,7 +128,7 @@ function testUiHelpers() {
 
     const check = receiver.validateSensorPayload(payload);
     assert.equal(check.valid, true, 'verified hardware payload should validate');
-    assert.equal(receiver.buildSensorEndpoint('192.168.1.9'), 'http://192.168.1.9/sensor');
+    assert.equal(receiver.buildSensorEndpoint('192.168.1.50'), 'http://192.168.1.50/sensor');
 }
 
 testBrowserGlobalExposure();

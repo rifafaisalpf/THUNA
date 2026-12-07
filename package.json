@@ -5,9 +5,10 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test_phase5_recognition.js && node test_phase6_pipeline.js && node test_phase7_tolerance.js && node test_gesture_data.js && node test_live_recording_session.js && node test_connection_diagnostics.js && node test_validation_model.js",
+    "test": "node test_phase5_recognition.js && node test_phase6_pipeline.js && node test_phase7_tolerance.js && node test_gesture_data.js && node test_live_recording_session.js && node test_connection_diagnostics.js && node test_firmware_structure.js && node test_validation_model.js",
     "test:recording": "node test_live_recording_session.js",
     "test:connection": "node test_connection_diagnostics.js",
+    "test:firmware": "node test_firmware_structure.js",
     "test:validation": "node test_validation_model.js"
   },
   "keywords": [],

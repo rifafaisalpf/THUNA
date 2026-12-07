@@ -17,7 +17,7 @@
     const FOOD_ACTIVE_MS = Math.round((FOOD_TURNS / FOOD_FREQUENCY_HZ) * 1000);
 
     /**
-     * Axis mapping matching hardware/esp32_firmware.ino + Arduino reference:
+     * Axis mapping matching hardware/esp32_firmware/esp32_firmware.ino + Arduino reference:
      *   - YES (wrist nod up/down)        -> pitch (gy)
      *   - NO (wrist shake left/right)    -> yaw   (gz)
      *   - I NEED FOOD (2 wrist circles)  -> roll + pitch (gx + gy, 90 deg phase)

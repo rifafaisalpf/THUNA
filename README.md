@@ -99,6 +99,112 @@ The ESP32 is responsible for sensor data acquisition and wireless transmission, 
 | ESP32 DevKit V1 | Microcontroller and Wi-Fi communication |
 | MPU6050 (GY-521) | Accelerometer and gyroscope for motion sensing |
 
+## Firmware Setup (Arduino IDE)
+
+The ESP32 sketch is:
+
+```text
+hardware/esp32_firmware/esp32_firmware.ino
+```
+
+Arduino requires the sketch folder name to match the `.ino` file name, and a
+header included with `#include "secrets.h"` must be in that same sketch folder.
+That is why the real `secrets.h` belongs beside `esp32_firmware.ino`, not in the
+parent `hardware/` folder.
+
+### 1. Install the ESP32 board package
+
+1. Install Arduino IDE 2.x.
+2. Open **File > Preferences** (Windows/Linux) or **Arduino IDE > Settings**
+   (macOS).
+3. Add this URL to **Additional boards manager URLs**:
+   `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+4. Open **Tools > Board > Boards Manager**, search for **esp32** by
+   **Espressif Systems**, and install it.
+5. No third-party libraries are needed. The sketch only uses `Wire`, `WiFi`,
+   and `WebServer`, which ship with the ESP32 board package. It does not use
+   `Adafruit_MPU6050`; it reads the sensor directly over I2C.
+
+### 2. Configure Wi-Fi credentials safely
+
+1. In File Explorer, open `hardware/esp32_firmware/`.
+2. Copy `secrets.example.h` and rename the copy to `secrets.h` in the same
+   folder.
+3. Open `secrets.h` and replace `YOUR_WIFI_SSID` and `YOUR_WIFI_PASSWORD` with
+   your own 2.4 GHz Wi-Fi details. The ESP32 does not support 5 GHz networks.
+4. Never commit, paste, or share `secrets.h`. `.gitignore` already excludes the
+   real file while keeping `secrets.example.h` tracked. If `secrets.h` is
+   missing, the sketch stops with a compiler message that points back to the
+   template instead of the old bare `fatal error` line.
+
+The folder should contain:
+
+```text
+hardware/esp32_firmware/
+  esp32_firmware.ino
+  secrets.example.h   (tracked template)
+  secrets.h           (your local credentials, ignored by Git)
+```
+
+### 3. Open the sketch and upload
+
+1. Open `hardware/esp32_firmware/esp32_firmware.ino` in Arduino IDE. Do not open
+   `secrets.h` as the sketch.
+2. Connect the ESP32 by USB.
+3. Choose **Tools > Board > ESP32 Arduino > ESP32 Dev Module**. The repository
+   compile check uses the equivalent board ID `esp32:esp32:esp32`.
+4. Choose **Tools > Port** and select the ESP32 COM port.
+5. Click **Upload**. If connecting fails, hold the **BOOT** button, start the
+   upload, and release **BOOT** when `Connecting...` appears.
+6. Open **Tools > Serial Monitor** and set the baud rate to **115200**.
+7. Wait for a line such as `THUNA ESP32 IP: http://192.168.1.42`. That is the
+   address to enter in the desktop app. The built-in LED on GPIO 2 stays lit
+   only while Wi-Fi is connected and MPU6050 readings are healthy.
+
+### 4. Test the endpoints in a browser
+
+Open these URLs on the same Wi-Fi network, replacing the example IP:
+
+```text
+http://192.168.1.42/health
+http://192.168.1.42/sensor
+```
+
+A healthy board returns:
+
+```json
+{"status":"ok","sensorOk":true,"timestamp":123456}
+```
+
+```json
+{"ax":0.01,"ay":-0.02,"az":1.00,"gx":1.20,"gy":-0.40,"gz":0.30,"timestamp":123456}
+```
+
+The `/sensor` values are accelerometer in **g**, gyroscope in **degrees/second**,
+and `timestamp` in **milliseconds since the ESP32 booted**. If `/health` returns
+HTTP 503 with `"sensor_error"`, the MPU6050 is not producing fresh data.
+
+### 5. Connect from the desktop app
+
+1. Start the app with `npm.cmd start` (or `npm start` on macOS/Linux).
+2. Enter the IP shown in Serial Monitor, then select **Connect**.
+3. The app calls `/health` first. It only starts polling `/sensor` and shows
+   **Connected** after a valid sample arrives.
+4. If the IP changes after a router reboot, enter the new address. The app
+   remembers the last address you used on this computer.
+
+### 6. Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| `fatal error: secrets.h: No such file or directory` | Copy `secrets.example.h` to `secrets.h` **inside** `hardware/esp32_firmware/`. Make sure the file is not named `secrets.h.txt`. |
+| Board or COM port not listed | Install the USB serial driver, use a data-capable USB cable, and try another port. |
+| No IP printed in Serial Monitor | Check the SSID/password, use a 2.4 GHz network, and confirm the serial baud rate is 115200. |
+| `/health` returns 503 / `sensor_error` | Check MPU6050 power (3V3), GND, SDA to GPIO 21, SCL to GPIO 22, and AD0 to GND (address 0x68). |
+| `/health` works in a browser but the app cannot reach it | Confirm the PC and ESP32 are on the same network/VLAN, allow the app through the firewall, and ping the IP from the PC. |
+| App says **Connected** then **Connection lost** | The board rebooted, lost Wi-Fi, or changed IP. The app retries automatically; check Serial Monitor for the current IP. |
+| IP changes after every reboot | Reserve a fixed DHCP address for the ESP32 in the router. |
+
 ## Device Connection
 
 The desktop app accepts a configurable ESP32 IP address and remembers the last
@@ -113,9 +219,9 @@ address you used locally. On **Connect** it:
 4. Retries the health check with exponential backoff after network/HTTP
    failures.
 
-Both endpoints are served by `hardware/esp32_firmware.ino`. The IP is not
-hardcoded in the recognition code; enter the address printed on the ESP32
-serial monitor.
+Both endpoints are served by
+`hardware/esp32_firmware/esp32_firmware.ino`. The IP is not hardcoded in the
+recognition code; enter the address printed on the ESP32 serial monitor.
 
 ## Testing with Hardware
 
@@ -123,16 +229,18 @@ The repository tests exercise recognition, persistence, and connection error
 paths with simulated data. They do not prove that a physical MPU6050 and ESP32
 behave the same way. Before relying on the new gestures:
 
-1. Flash `hardware/esp32_firmware.ino`, open the serial monitor, and note the
-   ESP32 IP address.
-2. Connect from the desktop app and confirm the status changes to **Connected**
+1. Flash `hardware/esp32_firmware/esp32_firmware.ino`, open the serial monitor,
+   and note the ESP32 IP address.
+2. Open `/health` and `/sensor` in a browser on the same network and confirm
+   both return valid JSON before opening the desktop app.
+3. Connect from the desktop app and confirm the status changes to **Connected**
    only after `/health` and `/sensor` both return valid data.
-3. Record several YES, NO, FOOD, WASHROOM, and HELP trials. Check the recorded
+4. Record several YES, NO, FOOD, WASHROOM, and HELP trials. Check the recorded
    JSON/CSV files keep timestamps and that FOOD files include the detected
    direction and circle count.
-4. Unplug the ESP32 or leave its Wi-Fi range, then confirm the app reports
+5. Unplug the ESP32 or leave its Wi-Fi range, then confirm the app reports
    **Connection lost** and recovers after the board returns.
-5. Compare FOOD and WASHROOM trials from the same person. If an unfinished
+6. Compare FOOD and WASHROOM trials from the same person. If an unfinished
    two-circle FOOD attempt is accepted as WASHROOM, treat the pair as not yet
    reliable and adjust the movement vocabulary rather than only the thresholds.
 

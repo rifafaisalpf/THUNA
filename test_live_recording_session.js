@@ -48,7 +48,7 @@ function assertCompleteRecording(recording, expected) {
 
     assert.equal(recording.label, 'FOOD');
     assert.equal(recording.source, 'esp32');
-    assert.equal(recording.endpoint, 'http://192.168.1.9/sensor');
+    assert.equal(recording.endpoint, 'http://192.168.1.50/sensor');
     assert.equal(recording.sampleCount, expected.length);
     assert.equal(recording.samples.length, expected.length);
 
@@ -86,7 +86,7 @@ function roundTrip(format) {
     const expected = buildFrameSeries();
     const recording = storage.buildRecording('FOOD', expected, {
         source: 'esp32',
-        endpoint: 'http://192.168.1.9/sensor',
+        endpoint: 'http://192.168.1.50/sensor',
         startedAt: new Date().toISOString(),
         foodDirection: 'anticlockwise',
         foodCircleCount: 2
