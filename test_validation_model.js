@@ -78,7 +78,7 @@ function classifyWithProduction(recordings) {
         assert.equal(typeof result.recognized, 'boolean',
             `${recording.name} should report a boolean recognition result`);
         if (result.recognized) {
-            assert.ok(['YES', 'NO', 'FOOD'].includes(result.gesture),
+            assert.ok(['YES', 'NO', 'FOOD', 'WASHROOM', 'HELP'].includes(result.gesture),
                 `${recording.name} should report a recognised gesture label`);
         } else {
             assert.ok(result.reason && result.reason.length > 0,

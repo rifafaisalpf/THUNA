@@ -244,10 +244,72 @@ function testTwoCompleteFoodCircles() {
 }
 
 function testWrongTurnCountsRejected() {
-    for (const turns of [1, 1.7, 2.3, 3]) {
+    for (const turns of [1.7, 2.3, 3]) {
         const result = classify('FOOD', foodOptions(1, turns));
         assert.equal(result.recognized, false, `${turns} circles must not be FOOD`);
         assert.notEqual(result.gesture, 'FOOD');
+    }
+}
+
+function testOneCompleteCircleIsWashroom() {
+    for (const direction of [1, -1]) {
+        const result = classify('FOOD', foodOptions(direction, 1));
+        assert.equal(result.recognized, true,
+            `one ${direction > 0 ? 'anticlockwise' : 'clockwise'} circle should be WASHROOM: ${result.reason}`);
+        assert.equal(result.gesture, 'WASHROOM');
+        assert.equal(result.metrics.food.completedTurns, 1);
+        assert.equal(result.metrics.food.directionConsistent, true);
+    }
+}
+
+function buildTapSequence(firstDps, secondDps, options) {
+    const opts = options || {};
+    const stepMs = 20;
+    const preStillMs = opts.preStillMs === undefined ? 1000 : opts.preStillMs;
+    const postStillMs = opts.postStillMs === undefined ? 1600 : opts.postStillMs;
+    const tapMs = opts.tapMs === undefined ? 100 : opts.tapMs;
+    const gapMs = opts.gapMs === undefined ? 340 : opts.gapMs;
+    const start = 2000;
+    const totalMs = preStillMs + tapMs + gapMs + tapMs + postStillMs;
+    const samples = [];
+
+    for (let elapsed = 0; elapsed <= totalMs; elapsed += stepMs) {
+        const sample = idleSample(start + elapsed);
+        const firstTapStart = preStillMs;
+        const firstTapEnd = firstTapStart + tapMs;
+        const secondTapStart = firstTapEnd + gapMs;
+        const secondTapEnd = secondTapStart + tapMs;
+
+        if (elapsed >= firstTapStart && elapsed < firstTapEnd) {
+            sample.gy = firstDps;
+        } else if (elapsed >= secondTapStart && elapsed < secondTapEnd) {
+            sample.gy = secondDps;
+        }
+        samples.push(sample);
+    }
+    return samples;
+}
+
+function testTwoGentleTapsIsHelp() {
+    const results = runPipeline(buildTapSequence(120, 110));
+    assert.equal(results.length, 1, 'two taps should produce one recording');
+    assert.equal(results[0].recognized, true,
+        `two gentle taps should be HELP: ${results[0].reason}`);
+    assert.equal(results[0].gesture, 'HELP');
+    assert.equal(results[0].metrics.help.tapCount, 2);
+    assert.equal(results[0].metrics.help.gapsOk, true);
+}
+
+function testSingleTapIsNotHelp() {
+    const results = runPipeline(buildTapSequence(120, 0));
+    assert.equal(results.length, 0, 'a single tap is too short to communicate');
+}
+
+function testHelpTapGapRejectedWhenTooWide() {
+    const results = runPipeline(buildTapSequence(120, 110, { gapMs: 900 }));
+    if (results.length) {
+        assert.notEqual(results[0].gesture, 'HELP',
+            'taps separated by more than the allowed gap must not be HELP');
     }
 }
 
@@ -326,6 +388,10 @@ testSmallYesWithCoupling();
 testSmallNoWithCoupling();
 testTwoCompleteFoodCircles();
 testWrongTurnCountsRejected();
+testOneCompleteCircleIsWashroom();
+testTwoGentleTapsIsHelp();
+testSingleTapIsNotHelp();
+testHelpTapGapRejectedWhenTooWide();
 testMixedFoodDirectionsRejected();
 testBackAndForthArcRejected();
 testRandomMovementRejected();

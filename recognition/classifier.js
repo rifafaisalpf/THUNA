@@ -20,7 +20,9 @@
     const MESSAGES = {
         YES: 'YES',
         NO: 'NO',
-        FOOD: 'I NEED FOOD'
+        FOOD: 'I NEED FOOD',
+        WASHROOM: 'I NEED WASHROOM',
+        HELP: 'I NEED HELP'
     };
 
     /**
@@ -144,6 +146,116 @@
         }
 
         return result;
+    }
+
+    /**
+     * Detect two distinct, short gyro bursts (taps).
+     *
+     * Raw gyro magnitude is used instead of the smoothed motion metric so a
+     * tap stays a short impulse rather than a long decay tail. Bursts that are
+     * closer together than HELP_TAP_GAP_MIN_MS are treated as one tap because
+     * a physical tap often rebounds or produces a second small spike.
+     *
+     * The caller still has to reject large wrist swings and circular motion;
+     * this helper only answers "how many short taps were present?".
+     */
+    function analyseTaps(rawSamples, a, b, timestamps, cfg) {
+        const threshold = cfg.HELP_TAP_DPS || 70;
+        const release = cfg.HELP_TAP_RELEASE_DPS || threshold * 0.5;
+        const minDuration = cfg.HELP_TAP_MIN_MS || 20;
+        const maxDuration = cfg.HELP_TAP_MAX_MS || 300;
+        const minGap = cfg.HELP_TAP_GAP_MIN_MS || 120;
+        const maxGap = cfg.HELP_TAP_GAP_MAX_MS || 650;
+
+        function magnitudeAt(index) {
+            const sample = rawSamples[index] || {};
+            const gx = Number(sample.gx) || 0;
+            const gy = Number(sample.gy) || 0;
+            const gz = Number(sample.gz) || 0;
+            return Math.hypot(gx, gy, gz);
+        }
+
+        function timeAt(index) {
+            const value = timestamps[index];
+            return typeof value === 'number' && Number.isFinite(value) ? value : index * 20;
+        }
+
+        const bursts = [];
+        let i = a;
+
+        while (i <= b) {
+            if (magnitudeAt(i) < threshold) {
+                i += 1;
+                continue;
+            }
+
+            const start = i;
+            let peak = magnitudeAt(i);
+            let j = i;
+
+            while (j + 1 <= b) {
+                const nextMagnitude = magnitudeAt(j + 1);
+                if (nextMagnitude < release) break;
+                j += 1;
+                if (nextMagnitude > peak) peak = nextMagnitude;
+            }
+
+            const startMs = timeAt(start);
+            const endMs = timeAt(j);
+            bursts.push({
+                startIndex: start,
+                endIndex: j,
+                startMs,
+                endMs,
+                durationMs: Math.max(0, endMs - startMs),
+                peak
+            });
+            i = j + 1;
+        }
+
+        // Merge rebound spikes that belong to the same physical tap.
+        const merged = [];
+        bursts.forEach((burst) => {
+            const previous = merged[merged.length - 1];
+            if (previous && (burst.startMs - previous.endMs) < minGap) {
+                previous.endIndex = burst.endIndex;
+                previous.endMs = burst.endMs;
+                previous.durationMs = Math.max(0, previous.endMs - previous.startMs);
+                previous.peak = Math.max(previous.peak, burst.peak);
+            } else {
+                merged.push(Object.assign({}, burst));
+            }
+        });
+
+        const taps = merged.filter((burst) =>
+            burst.durationMs >= minDuration && burst.durationMs <= maxDuration);
+
+        const gapsMs = [];
+        for (let k = 1; k < taps.length; k += 1) {
+            gapsMs.push(Math.max(0, taps[k].startMs - taps[k - 1].endMs));
+        }
+
+        const peaks = taps.map((burst) => burst.peak);
+        const strongest = peaks.length ? Math.max.apply(null, peaks) : 0;
+        const weakest = peaks.length ? Math.min.apply(null, peaks) : 0;
+        const balance = strongest > 0 ? weakest / strongest : 0;
+        const gapsOk = taps.length === 2 && gapsMs.length === 1 &&
+            gapsMs[0] >= minGap && gapsMs[0] <= maxGap;
+        const balanceOk = taps.length === 2 &&
+            balance >= (cfg.HELP_TAP_BALANCE_MIN || 0);
+
+        return {
+            count: taps.length,
+            totalBursts: merged.length,
+            taps,
+            peaks,
+            durationsMs: taps.map((burst) => burst.durationMs),
+            gapsMs,
+            balance,
+            gapsOk,
+            balanceOk,
+            valid: taps.length === 2 && gapsOk && balanceOk
+        };
     }
 
     function createClassifier(customThresholds) {
@@ -284,8 +396,11 @@
                 return failed ? `${failed.name}: ${failed.detail}` : why;
             }
 
-            // A circular-looking trajectory is routed to FOOD checks before
-            // YES/NO, but it is accepted only after every FOOD check passes.
+            // A circular-looking trajectory is evaluated as a wrist circle
+            // before YES/NO. FOOD and WASHROOM share the same roll/pitch
+            // geometry and turn-speed guards; only the required number of
+            // completed revolutions differs (FOOD = 2, WASHROOM = 1). FOOD is
+            // checked first so its exactly-two rule is never weakened.
             const circularCandidate = foodCircle.valid &&
                 foodCircle.ranges.roll >= cfg.FOOD_MIN_AXIS_RANGE_DEG &&
                 foodCircle.ranges.pitch >= cfg.FOOD_MIN_AXIS_RANGE_DEG &&
@@ -294,43 +409,87 @@
                 foodCircle.phaseCoverage >= cfg.FOOD_MIN_PHASE_COVERAGE &&
                 foodCircle.absoluteTurns >= cfg.FOOD_CANDIDATE_MIN_ABS_TURNS;
 
-            if (circularCandidate) {
+            function evaluateCircleGesture(requiredTurns, name) {
                 branchChecks = [];
                 const durations = foodCircle.turnDurationsSec;
-                const speedsOk = durations.length === cfg.FOOD_REQUIRED_TURNS &&
+                const speedsOk = durations.length === requiredTurns &&
                     durations.every((seconds) =>
                         seconds >= cfg.FOOD_TURN_SEC_MIN && seconds <= cfg.FOOD_TURN_SEC_MAX);
 
-                check('food two-axis range',
+                check(`${name} two-axis range`,
                     foodCircle.ranges.roll >= cfg.FOOD_MIN_AXIS_RANGE_DEG &&
                     foodCircle.ranges.pitch >= cfg.FOOD_MIN_AXIS_RANGE_DEG,
                     `R${foodCircle.ranges.roll.toFixed(0)}° P${foodCircle.ranges.pitch.toFixed(0)}°, ` +
                     `need ${cfg.FOOD_MIN_AXIS_RANGE_DEG}° each`);
-                check('food round enough', foodCircle.roundness >= cfg.FOOD_MIN_ROUNDNESS,
+                check(`${name} round enough`, foodCircle.roundness >= cfg.FOOD_MIN_ROUNDNESS,
                     `roundness ${foodCircle.roundness.toFixed(2)}, need ${cfg.FOOD_MIN_ROUNDNESS}`);
-                check('food radius even', foodCircle.radiusCv <= cfg.FOOD_MAX_RADIUS_CV,
+                check(`${name} radius even`, foodCircle.radiusCv <= cfg.FOOD_MAX_RADIUS_CV,
                     `radius CV ${foodCircle.radiusCv.toFixed(2)}, max ${cfg.FOOD_MAX_RADIUS_CV}`);
-                check('food phase coverage', foodCircle.phaseCoverage >= cfg.FOOD_MIN_PHASE_COVERAGE,
+                check(`${name} phase coverage`, foodCircle.phaseCoverage >= cfg.FOOD_MIN_PHASE_COVERAGE,
                     `coverage ${foodCircle.phaseCoverage.toFixed(2)}, need ${cfg.FOOD_MIN_PHASE_COVERAGE}`);
-                check('food quadrant coverage', foodCircle.quadrantsVisited >= cfg.FOOD_MIN_QUADRANTS,
+                check(`${name} quadrant coverage`, foodCircle.quadrantsVisited >= cfg.FOOD_MIN_QUADRANTS,
                     `${foodCircle.quadrantsVisited} quadrants, need ${cfg.FOOD_MIN_QUADRANTS}`);
-                check('food exactly two complete circles',
-                    foodCircle.completedTurns === cfg.FOOD_REQUIRED_TURNS,
-                    `${foodCircle.completedTurns} completed, need ${cfg.FOOD_REQUIRED_TURNS}`);
-                check('food consistent direction', foodCircle.directionConsistent,
+                check(`${name} exactly ${requiredTurns} complete circle${requiredTurns === 1 ? '' : 's'}`,
+                    foodCircle.completedTurns === requiredTurns,
+                    `${foodCircle.completedTurns} completed, need ${requiredTurns}`);
+                check(`${name} consistent direction`, foodCircle.directionConsistent,
                     `directions [${foodCircle.turnDirections.join(',') || '-'}], ${foodCircle.direction}`);
-                check('food no extra arc',
+                check(`${name} no extra arc`,
                     foodCircle.residualTurns <= cfg.FOOD_MAX_PARTIAL_TURN,
                     `residual ${foodCircle.residualTurns.toFixed(2)} turns, max ${cfg.FOOD_MAX_PARTIAL_TURN}`);
-                check('food turn speed', speedsOk,
+                check(`${name} turn speed`, speedsOk,
                     `turn times [${durations.map((value) => value.toFixed(2)).join(',') || '-'}]s, ` +
                     `allowed ${cfg.FOOD_TURN_SEC_MIN}-${cfg.FOOD_TURN_SEC_MAX}s`);
 
-                if (branchChecks.every((item) => item.pass)) {
+                return branchChecks.every((item) => item.pass);
+            }
+
+            if (circularCandidate) {
+                if (evaluateCircleGesture(cfg.FOOD_REQUIRED_TURNS, 'food')) {
                     gesture = 'FOOD';
                     message = MESSAGES.FOOD;
+                } else if (foodCircle.completedTurns === cfg.WASHROOM_REQUIRED_TURNS &&
+                    foodCircle.directionConsistent &&
+                    evaluateCircleGesture(cfg.WASHROOM_REQUIRED_TURNS, 'washroom')) {
+                    gesture = 'WASHROOM';
+                    message = MESSAGES.WASHROOM;
                 } else {
                     why = firstFailure();
+                }
+            }
+
+            // HELP is two short gyro taps rather than a sustained swing. It is
+            // only considered when the tap pattern is already valid and the
+            // wrist orientation barely changes, so circular or YES/NO-sized
+            // movements cannot be relabelled as taps.
+            const tapInfo = analyseTaps(rawSamples, a, b, sT, cfg);
+
+            if (!message) {
+                const tapCandidate = tapInfo.valid &&
+                    foodCircle.completedTurns <= (cfg.HELP_MAX_COMPLETED_TURNS || 0) &&
+                    big <= (cfg.HELP_MAX_ORIENTATION_RANGE_DEG || 35);
+
+                if (tapCandidate) {
+                    branchChecks = [];
+                    check('help exactly two taps', tapInfo.count === 2,
+                        `${tapInfo.count} short bursts detected, need 2`);
+                    check('help tap separation', tapInfo.gapsOk,
+                        `gap ${tapInfo.gapsMs.length ? tapInfo.gapsMs[0].toFixed(0) : '-'} ms, ` +
+                        `allowed ${cfg.HELP_TAP_GAP_MIN_MS}-${cfg.HELP_TAP_GAP_MAX_MS} ms`);
+                    check('help tap balance', tapInfo.balanceOk,
+                        `weaker/stronger ratio ${tapInfo.balance.toFixed(2)}, ` +
+                        `need ${cfg.HELP_TAP_BALANCE_MIN}`);
+                    check('help small wrist swing',
+                        big <= cfg.HELP_MAX_ORIENTATION_RANGE_DEG,
+                        `orientation range ${big.toFixed(1)}°, max ${cfg.HELP_MAX_ORIENTATION_RANGE_DEG}°`);
+                    check('help not a circle',
+                        foodCircle.completedTurns <= cfg.HELP_MAX_COMPLETED_TURNS,
+                        `${foodCircle.completedTurns} complete turns, max ${cfg.HELP_MAX_COMPLETED_TURNS}`);
+
+                    if (branchChecks.every((item) => item.pass)) {
+                        gesture = 'HELP';
+                        message = MESSAGES.HELP;
+                    }
                 }
             }
 
@@ -416,18 +575,35 @@
                     rangeR,
                     rangeP,
                     rangeY,
-                    activeSec
+                    activeSec,
+                    help: {
+                        tapCount: tapInfo.count,
+                        totalBursts: tapInfo.totalBursts,
+                        peaks: tapInfo.peaks.slice(),
+                        durationsMs: tapInfo.durationsMs.slice(),
+                        gapsMs: tapInfo.gapsMs.slice(),
+                        balance: tapInfo.balance,
+                        gapsOk: tapInfo.gapsOk,
+                        balanceOk: tapInfo.balanceOk
+                    }
                 },
                 diagnostics: {
                     ranges: { roll: rangeR, pitch: rangeP, yaw: rangeY },
                     dominance: { pitch: pitchDominance, yaw: yawDominance },
                     swings: { pitch: ud.n, yaw: lr.n },
-                    cycles: { yes: udCycles, no: lrCycles, food: foodCircle.completedTurns },
+                    cycles: {
+                        yes: udCycles,
+                        no: lrCycles,
+                        food: foodCircle.completedTurns,
+                        washroom: foodCircle.completedTurns === 1 ? 1 : 0,
+                        help: tapInfo.count
+                    },
                     swingThresholds: { pitch: pitchSwing, yaw: yawSwing },
                     consistent: { yes: ud.consistent, no: lr.consistent },
                     rhythmOk: { yes: ud.rhythmOk, no: lr.rhythmOk },
                     cycleSec: { yes: ud.cycleSec, no: lr.cycleSec },
                     food: foodCircle,
+                    help: tapInfo,
                     checks
                 },
                 timestamp: nowTs

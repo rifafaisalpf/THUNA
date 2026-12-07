@@ -22,6 +22,7 @@ The application is designed around caregiver-assisted operation, with gesture-to
 - **Live Monitoring:** Displays incoming sensor activity through the desktop application.
 - **Text-Based Communication:** Converts recognised gestures into meaningful text messages.
 - **Text-to-Speech:** Provides spoken output for recognised messages.
+- **Live Recording Session:** Captures timestamped ESP32/MPU6050 time-series data for tuning and validation.
 - **Caregiver-Based Personalisation (Planned):** Allows caregivers to assign customised messages to supported gestures according to individual communication needs.
 - **Gesture Expansion (In Development):** Supports the addition and refinement of more communication gestures.
 
@@ -31,8 +32,21 @@ The application is designed around caregiver-assisted operation, with gesture-to
 |---|---|---|
 | YES | Up-and-down movement | Agreement |
 | NO | Side-to-side movement | Disagreement |
+| FOOD | Exactly two complete circles in the same direction | I need food |
+| WASHROOM | Exactly one complete circle | I need the washroom |
+| HELP | Two distinct gentle wrist taps | I need help |
 
-**Under Development:** I NEED FOOD – Two complete circular wrist movements. This gesture requires further refinement and testing before it can be considered reliable.
+FOOD and WASHROOM reuse the same circular-motion analysis and differ only by
+the number of completed turns. Mixed-direction FOOD pairs and extra partial
+arcs are rejected. HELP requires two short gyro bursts separated by a bounded
+quiet gap and only applies when the wrist does not swing far.
+
+> **Note:** The five gestures are implemented in software and covered by
+> automated tests, but FOOD vs WASHROOM separation and the HELP tap pattern
+> still need validation with recordings from the physical wristband. An
+> unfinished two-circle FOOD attempt can currently look like an intentional
+> WASHROOM, so do not claim reliable five-gesture recognition until hardware
+> trials have been collected and reviewed.
 
 ## System Architecture
 
@@ -85,6 +99,43 @@ The ESP32 is responsible for sensor data acquisition and wireless transmission, 
 | ESP32 DevKit V1 | Microcontroller and Wi-Fi communication |
 | MPU6050 (GY-521) | Accelerometer and gyroscope for motion sensing |
 
+## Device Connection
+
+The desktop app accepts a configurable ESP32 IP address and remembers the last
+address you used locally. On **Connect** it:
+
+1. Calls `GET /health` to confirm the board is reachable and the MPU6050 is
+   providing fresh samples.
+2. Polls `GET /sensor` only after the health check succeeds.
+3. Reports a distinct message for each failure: board unreachable, health
+   check failed, sensor endpoint failed, invalid/missing sensor data, or a
+   connection lost after packets were received.
+4. Retries the health check with exponential backoff after network/HTTP
+   failures.
+
+Both endpoints are served by `hardware/esp32_firmware.ino`. The IP is not
+hardcoded in the recognition code; enter the address printed on the ESP32
+serial monitor.
+
+## Testing with Hardware
+
+The repository tests exercise recognition, persistence, and connection error
+paths with simulated data. They do not prove that a physical MPU6050 and ESP32
+behave the same way. Before relying on the new gestures:
+
+1. Flash `hardware/esp32_firmware.ino`, open the serial monitor, and note the
+   ESP32 IP address.
+2. Connect from the desktop app and confirm the status changes to **Connected**
+   only after `/health` and `/sensor` both return valid data.
+3. Record several YES, NO, FOOD, WASHROOM, and HELP trials. Check the recorded
+   JSON/CSV files keep timestamps and that FOOD files include the detected
+   direction and circle count.
+4. Unplug the ESP32 or leave its Wi-Fi range, then confirm the app reports
+   **Connection lost** and recovers after the board returns.
+5. Compare FOOD and WASHROOM trials from the same person. If an unfinished
+   two-circle FOOD attempt is accepted as WASHROOM, treat the pair as not yet
+   reliable and adjust the movement vocabulary rather than only the thresholds.
+
 ## Development Status
 
 | Component | Status |
@@ -93,10 +144,13 @@ The ESP32 is responsible for sensor data acquisition and wireless transmission, 
 | I²C sensor communication | Implemented |
 | Six-axis motion data acquisition | Implemented |
 | Wi-Fi sensor data transmission | Implemented |
+| ESP32 connection diagnostics | Implemented |
 | Desktop application interface | Developed |
 | Initial gesture recognition | Implemented for YES and NO |
+| Circular gesture recognition | Implemented for FOOD and WASHROOM (pending hardware validation) |
+| Tap gesture recognition | Implemented for HELP (pending hardware validation) |
+| Live recording session | Implemented |
 | Text-to-speech | Implemented |
-| FOOD gesture recognition | Under development |
 | Caregiver-based personalisation | Planned |
 | Local gesture history | Planned |
 | Regional language support, including Malayalam | Planned |

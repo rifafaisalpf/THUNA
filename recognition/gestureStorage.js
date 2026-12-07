@@ -7,8 +7,11 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
 
-    const LABELS = ['YES', 'NO', 'FOOD', 'UNCLEAR'];
-    const META_FIELDS = ['label', 'source', 'endpoint', 'startedAt', 'durationMs'];
+    const LABELS = ['YES', 'NO', 'FOOD', 'WASHROOM', 'HELP', 'UNCLEAR'];
+    const META_FIELDS = [
+        'label', 'source', 'endpoint', 'startedAt', 'durationMs',
+        'foodDirection', 'foodCircleCount'
+    ];
     const SAMPLE_FIELDS = [
         'timestamp', 'elapsedMs',
         'ax', 'ay', 'az',
@@ -65,6 +68,11 @@
         const meta = metadata || {};
         const measuredDuration = list[list.length - 1].timestamp - list[0].timestamp;
         const durationMs = Math.max(0, toNumber(meta.durationMs, measuredDuration));
+        const foodCircleCount = Math.max(0, Math.round(toNumber(meta.foodCircleCount, 0)));
+        const rawDirection = String(meta.foodDirection || 'none').toLowerCase();
+        const foodDirection = ['clockwise', 'anticlockwise'].indexOf(rawDirection) !== -1
+            ? rawDirection
+            : 'none';
 
         list.forEach((sample, index) => {
             sample.elapsedMs = sample.timestamp - list[0].timestamp;
@@ -77,6 +85,11 @@
             endpoint: String(meta.endpoint || ''),
             startedAt: String(meta.startedAt || new Date().toISOString()),
             durationMs,
+            // Optional FOOD trial metadata. Older recordings simply report
+            // "none"/0; the fields are additive and do not change the schema
+            // of the timestamped sample rows.
+            foodDirection,
+            foodCircleCount,
             sampleCount: list.length,
             samples: list
         };
@@ -172,6 +185,8 @@
             endpoint: first.endpoint,
             startedAt: first.startedAt,
             durationMs: first.durationMs,
+            foodDirection: first.foodDirection,
+            foodCircleCount: toNumber(first.foodCircleCount, 0),
             samples: rows.map((row) => {
                 const sample = {};
                 SAMPLE_FIELDS.forEach((field) => {

@@ -66,7 +66,26 @@
             FOOD_CANDIDATE_MIN_ABS_TURNS: 0.75, // Route circular-looking motion to FOOD checks
             FOOD_REQUIRED_TURNS: 2,             // Exactly two completed revolutions
             FOOD_TURN_SEC_MIN: 0.30,            // Same plausibility floor as CYCLE_SEC_MIN
-            FOOD_TURN_SEC_MAX: 4.0              // Same plausibility ceiling as CYCLE_SEC_MAX
+            FOOD_TURN_SEC_MAX: 4.0,             // Same plausibility ceiling as CYCLE_SEC_MAX
+
+            // WASHROOM — exactly one complete circle in one direction.
+            // It reuses the FOOD roll/pitch geometry and turn-speed guards;
+            // only the completed-turn count differs.
+            WASHROOM_REQUIRED_TURNS: 1,
+
+            // HELP — two distinct gentle taps. A tap is a short burst of raw
+            // gyro activity separated from the next burst by a quiet gap.
+            // These values are deliberately conservative and still require
+            // validation with real wristband recordings.
+            HELP_TAP_DPS: 70,                   // Raw gyro magnitude needed for a tap
+            HELP_TAP_RELEASE_DPS: 35,           // Hysteresis release level
+            HELP_TAP_MIN_MS: 20,                // Ignore a single-sample noise blip
+            HELP_TAP_MAX_MS: 300,               // A tap is brief, not a sustained swing
+            HELP_TAP_GAP_MIN_MS: 120,           // Keep a rebound inside the same tap
+            HELP_TAP_GAP_MAX_MS: 650,           // Both taps must fit before recorder idle
+            HELP_TAP_BALANCE_MIN: 0.35,         // Weaker tap peak vs stronger tap peak
+            HELP_MAX_ORIENTATION_RANGE_DEG: 35, // Taps should not swing the wrist far
+            HELP_MAX_COMPLETED_TURNS: 0         // A circle is not a tap gesture
         },
 
         recorder: {

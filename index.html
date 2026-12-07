@@ -15,7 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
 </head>
 
-<body class="presentation-mode">
+<body>
 
     <div class="app-container">
 
@@ -421,6 +421,47 @@
                         </div>
                     </article>
 
+                    <article class="gesture-library-card gesture-card--washroom">
+                        <span class="gesture-card-index">04</span>
+
+                        <div class="gesture-illustration" aria-hidden="true">
+                            <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M58 34a21 21 0 1 0-4 24" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+                                <path d="M60 48l-2 12-12-2" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                                <circle cx="40" cy="40" r="5" stroke="currentColor" stroke-width="3" />
+                            </svg>
+                        </div>
+
+                        <h3>I NEED WASHROOM</h3>
+
+                        <p>One complete circular wrist movement.</p>
+
+                        <div class="gesture-message-chip">
+                            <span>Communication message</span>
+                            <strong>I NEED WASHROOM</strong>
+                        </div>
+                    </article>
+
+                    <article class="gesture-library-card gesture-card--help">
+                        <span class="gesture-card-index">05</span>
+
+                        <div class="gesture-illustration" aria-hidden="true">
+                            <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M28 22v16M28 44v14M52 22v16M52 44v14" stroke="currentColor" stroke-width="4" stroke-linecap="round" />
+                                <path d="M22 60h16M42 60h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.35" />
+                            </svg>
+                        </div>
+
+                        <h3>I NEED HELP</h3>
+
+                        <p>Two distinct gentle wrist taps.</p>
+
+                        <div class="gesture-message-chip">
+                            <span>Communication message</span>
+                            <strong>I NEED HELP</strong>
+                        </div>
+                    </article>
+
                 </div>
 
             </section>
@@ -459,8 +500,8 @@
                                 <input
                                     type="text"
                                     id="esp32Ip"
-                                    value="192.168.1.9"
-                                    placeholder="192.168.1.9"
+                                    value=""
+                                    placeholder="Enter the ESP32 IP, e.g. 192.168.1.9"
                                     spellcheck="false"
                                     autocomplete="off"
                                 >
@@ -472,7 +513,7 @@
                                 </button>
                             </div>
                             <p class="form-hint">
-                                Streaming from <code id="endpointPreview">http://192.168.1.9/sensor</code>
+                                Streaming from <code id="endpointPreview">http://&lt;ESP32 IP&gt;/sensor</code>
                             </p>
                         </div>
 
@@ -493,15 +534,50 @@
 
                     </div>
 
-                    <div class="info-card device-card gesture-lab">
+                    <div class="info-card device-card gesture-lab live-recording-card">
 
-                        <h3>Gesture recording lab</h3>
+                        <div class="recording-card-heading">
+                            <div>
+                                <p class="section-label">LIVE RECORDING SESSION</p>
+                                <h3>Record real wristband data</h3>
+                            </div>
+                            <span class="recording-badge" id="labRecordingState">Idle</span>
+                        </div>
 
                         <p>
-                            Record real wristband attempts for YES, NO, FOOD and
-                            ordinary UNCLEAR movement. Each attempt is saved as
-                            its own timestamped file.
+                            Capture complete sensor time-series from the connected
+                            ESP32 wristband. Every session keeps its timestamps and
+                            is saved to the local gesture dataset for YES, NO, FOOD,
+                            WASHROOM, HELP and UNCLEAR tuning. FOOD trials also store
+                            the detected circle direction and circle count.
                         </p>
+
+                        <div class="live-sensor-grid" aria-live="off">
+                            <div class="live-sensor-group">
+                                <span class="live-sensor-title">Accelerometer (g)</span>
+                                <div class="live-sensor-values">
+                                    <div><span>ax</span><strong id="liveAx">0.00</strong></div>
+                                    <div><span>ay</span><strong id="liveAy">0.00</strong></div>
+                                    <div><span>az</span><strong id="liveAz">0.00</strong></div>
+                                </div>
+                            </div>
+                            <div class="live-sensor-group">
+                                <span class="live-sensor-title">Gyroscope (°/s)</span>
+                                <div class="live-sensor-values">
+                                    <div><span>gx</span><strong id="liveGx">0.0</strong></div>
+                                    <div><span>gy</span><strong id="liveGy">0.0</strong></div>
+                                    <div><span>gz</span><strong id="liveGz">0.0</strong></div>
+                                </div>
+                            </div>
+                            <div class="live-sensor-group">
+                                <span class="live-sensor-title">Orientation (°)</span>
+                                <div class="live-sensor-values">
+                                    <div><span>roll</span><strong id="liveRoll">0.0</strong></div>
+                                    <div><span>pitch</span><strong id="livePitch">0.0</strong></div>
+                                    <div><span>yaw</span><strong id="liveYaw">0.0</strong></div>
+                                </div>
+                            </div>
+                        </div>
 
                         <div class="lab-row">
                             <label for="labGestureLabel">Gesture label</label>
@@ -509,6 +585,8 @@
                                 <option value="YES">YES</option>
                                 <option value="NO">NO</option>
                                 <option value="FOOD">FOOD</option>
+                                <option value="WASHROOM">WASHROOM</option>
+                                <option value="HELP">HELP</option>
                                 <option value="UNCLEAR">UNCLEAR</option>
                             </select>
                             <label for="labFileFormat">File format</label>
@@ -520,14 +598,32 @@
 
                         <div class="lab-actions">
                             <button type="button" class="action-button primary" id="labStartButton" disabled>
-                                Start recording
+                                Start Recording
                             </button>
                             <button type="button" class="action-button" id="labStopButton" disabled>
-                                Stop &amp; save
+                                Stop Recording
+                            </button>
+                            <button type="button" class="action-button primary" id="labSaveButton" disabled>
+                                Save Recording
                             </button>
                             <button type="button" class="action-button" id="labCancelButton" disabled>
-                                Cancel
+                                Discard
                             </button>
+                        </div>
+
+                        <div class="recording-metrics">
+                            <div>
+                                <span>Gesture label</span>
+                                <strong id="labMetricLabel">—</strong>
+                            </div>
+                            <div>
+                                <span>Duration</span>
+                                <strong id="labDuration">0.0 s</strong>
+                            </div>
+                            <div>
+                                <span>Sample count</span>
+                                <strong id="labSampleCount">0</strong>
+                            </div>
                         </div>
 
                         <div class="lab-actions lab-random-row">

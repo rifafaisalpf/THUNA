@@ -184,7 +184,21 @@ if (window.thuna) {
         labFileFormat: byId("labFileFormat"),
         labStartButton: byId("labStartButton"),
         labStopButton: byId("labStopButton"),
+        labSaveButton: byId("labSaveButton"),
         labCancelButton: byId("labCancelButton"),
+        labRecordingState: byId("labRecordingState"),
+        labMetricLabel: byId("labMetricLabel"),
+        labDuration: byId("labDuration"),
+        labSampleCount: byId("labSampleCount"),
+        liveAx: byId("liveAx"),
+        liveAy: byId("liveAy"),
+        liveAz: byId("liveAz"),
+        liveGx: byId("liveGx"),
+        liveGy: byId("liveGy"),
+        liveGz: byId("liveGz"),
+        liveRoll: byId("liveRoll"),
+        livePitch: byId("livePitch"),
+        liveYaw: byId("liveYaw"),
         labStatus: byId("labStatus"),
         labDirectory: byId("labDirectory"),
         labRefreshButton: byId("labRefreshButton"),
@@ -211,6 +225,7 @@ if (window.thuna) {
     let voiceEnabled = ui.voiceEnabled ? ui.voiceEnabled.checked : true;
 
     let labRecording = null;
+    let pendingLabRecording = null;
     let labLastPaint = 0;
     let isLabClassifying = false;
     let randomSetActive = false;
@@ -231,10 +246,23 @@ if (window.thuna) {
         }
     }
 
+    const CONNECTION_ERROR_LABELS = {
+        DEVICE_UNREACHABLE: "ESP32 not reachable",
+        HEALTH_ENDPOINT_FAILED: "Health check failed",
+        HEALTH_TIMEOUT: "Health check timed out",
+        SENSOR_ENDPOINT_FAILED: "Sensor endpoint failed",
+        SENSOR_TIMEOUT: "Sensor request timed out",
+        INVALID_SENSOR_DATA: "Invalid sensor data",
+        CONNECTION_LOST: "Connection lost",
+        INVALID_ENDPOINT: "Invalid IP address"
+    };
+
     function connectionText(state) {
         if (state.status === "connected") return "Connected";
         if (state.status === "connecting") return "Connecting…";
-        if (state.status === "error") return "Connection error";
+        if (state.status === "error") {
+            return CONNECTION_ERROR_LABELS[state.errorCode] || "Connection error";
+        }
         return "Not connected";
     }
 
@@ -243,6 +271,9 @@ if (window.thuna) {
             return `Receiving live readings from ${endpointHost(state) || "the wristband"}.`;
         }
         if (state.status === "connecting") {
+            if (state.phase === "health") {
+                return "Checking the ESP32 /health endpoint before polling sensor data…";
+            }
             return "Waiting for the first sensor sample…";
         }
         if (state.status === "error") {
@@ -263,7 +294,7 @@ if (window.thuna) {
         const streamActive = connectionState.status === "connected";
 
         if (connectionState.status === "error") {
-            text = "Connection error";
+            text = connectionText(connectionState);
             dot = "error";
         } else if (streamActive && status === "RECORDING") {
             text = "Recording gesture…";
@@ -308,18 +339,7 @@ if (window.thuna) {
         if (ui.calibrateButton) {
             ui.calibrateButton.disabled = !state.isRunning;
         }
-        if (ui.labStartButton) {
-            ui.labStartButton.disabled = !isStreamActive() || Boolean(labRecording) || !labApi;
-        }
-        if (ui.labStopButton) {
-            ui.labStopButton.disabled = !labRecording;
-        }
-        if (ui.labCancelButton) {
-            ui.labCancelButton.disabled = !labRecording;
-        }
-        if (ui.labGestureLabel) {
-            ui.labGestureLabel.disabled = randomSetActive;
-        }
+        renderLabControls();
         renderRandomProgress();
 
         renderLive();
@@ -330,10 +350,31 @@ if (window.thuna) {
         renderLive();
     }
 
+    function setText(element, value) {
+        if (element) element.textContent = value;
+    }
+
+    function renderLiveReadings(frame) {
+        const raw = frame.raw || {};
+        const fmt = (value, digits) => Number(value || 0).toFixed(digits);
+
+        setText(ui.liveAx, fmt(raw.ax, 2));
+        setText(ui.liveAy, fmt(raw.ay, 2));
+        setText(ui.liveAz, fmt(raw.az, 2));
+        setText(ui.liveGx, fmt(raw.gx, 1));
+        setText(ui.liveGy, fmt(raw.gy, 1));
+        setText(ui.liveGz, fmt(raw.gz, 1));
+        setText(ui.liveRoll, fmt(frame.roll, 1));
+        setText(ui.livePitch, fmt(frame.pitch, 1));
+        setText(ui.liveYaw, fmt(frame.yaw, 1));
+    }
+
     function renderSensor(frame) {
         const now = Date.now();
         if (now - lastSensorPaint < 100) return;
         lastSensorPaint = now;
+
+        renderLiveReadings(frame);
 
         if (ui.sensorMotion) {
             ui.sensorMotion.textContent = `${frame.motion.toFixed(1)} °/s`;
@@ -414,24 +455,55 @@ if (window.thuna) {
         }
     }
 
+    const ESP32_IP_STORAGE_KEY = "thuna:esp32-ip";
+
+    function loadSavedEsp32Ip() {
+        try {
+            return window.localStorage.getItem(ESP32_IP_STORAGE_KEY) || "";
+        } catch (error) {
+            return "";
+        }
+    }
+
+    function saveEsp32Ip(value) {
+        try {
+            window.localStorage.setItem(ESP32_IP_STORAGE_KEY, value);
+        } catch (error) {
+            // Storage can be unavailable in locked-down windows; connecting
+            // still works, the address just will not be remembered.
+        }
+    }
+
     function updateEndpointPreview() {
         if (!ui.endpointPreview || !ui.esp32Ip) return;
+        const value = String(ui.esp32Ip.value || "").trim();
+        if (!value) {
+            ui.endpointPreview.textContent = "http://<ESP32 IP>/sensor";
+            return;
+        }
         try {
             ui.endpointPreview.textContent =
-                window.thunaSensorReceiver.buildSensorEndpoint(ui.esp32Ip.value);
+                window.thunaSensorReceiver.buildSensorEndpoint(value);
         } catch (error) {
             ui.endpointPreview.textContent = "Enter a valid IP address";
         }
     }
 
+    if (ui.esp32Ip) {
+        ui.esp32Ip.value = loadSavedEsp32Ip();
+    }
+
     if (ui.connectButton) {
         ui.connectButton.addEventListener("click", () => {
-            receiver.connectEsp32(ui.esp32Ip ? ui.esp32Ip.value : "192.168.1.9");
+            const value = ui.esp32Ip ? String(ui.esp32Ip.value || "").trim() : "";
+            if (value) saveEsp32Ip(value);
+            receiver.connectEsp32(value);
         });
     }
 
     if (ui.disconnectButton) {
         ui.disconnectButton.addEventListener("click", () => {
+            if (labRecording) stopLabRecording();
             receiver.stop();
             recorder.reset();
             if (ui.lastGesture) ui.lastGesture.textContent = "--";
@@ -485,8 +557,9 @@ if (window.thuna) {
     }
 
     // ============================================
-    // GESTURE RECORDING LAB — collection and analysis only.
-    // The existing classifier is used for checks, not modified.
+    // LIVE RECORDING SESSION — captures real ESP32 sensor time-series
+    // into the existing gesture dataset. Analysis helpers reuse the
+    // existing classifier and validation modules without modifying them.
     // ============================================
 
     function labSetStatus(text) {
@@ -502,6 +575,70 @@ if (window.thuna) {
         if (value < 1024) return `${value} B`;
         if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
         return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function formatDuration(ms) {
+        const value = Math.max(0, Number(ms) || 0);
+        if (value < 1000) return `${Math.round(value)} ms`;
+        return `${(value / 1000).toFixed(2)} s`;
+    }
+
+    function currentLabRecording() {
+        return labRecording || pendingLabRecording;
+    }
+
+    function updateLabMetrics() {
+        const current = currentLabRecording();
+        const samples = current ? current.samples : [];
+        const count = samples.length;
+        const duration = count > 1 ? samples[count - 1].elapsedMs : 0;
+        const label = current
+            ? (pendingLabRecording && !randomSetActive && ui.labGestureLabel
+                ? ui.labGestureLabel.value
+                : current.label)
+            : "—";
+
+        setText(ui.labMetricLabel, label);
+        setText(ui.labDuration, formatDuration(duration));
+        setText(ui.labSampleCount, String(count));
+    }
+
+    function setRecordingBadge() {
+        if (!ui.labRecordingState) return;
+
+        let text = "Idle";
+        let stateClass = "";
+        if (labRecording) {
+            text = "Recording";
+            stateClass = "is-recording";
+        } else if (pendingLabRecording) {
+            text = "Ready to save";
+            stateClass = "is-pending";
+        }
+
+        ui.labRecordingState.textContent = text;
+        ui.labRecordingState.classList.remove("is-recording", "is-pending");
+        if (stateClass) ui.labRecordingState.classList.add(stateClass);
+    }
+
+    function renderLabControls() {
+        const active = Boolean(labRecording);
+        const pending = Boolean(pendingLabRecording);
+        const canStart = isStreamActive()
+            && connectionState.source === "esp32"
+            && !active
+            && !pending
+            && Boolean(labApi);
+
+        if (ui.labStartButton) ui.labStartButton.disabled = !canStart;
+        if (ui.labStopButton) ui.labStopButton.disabled = !active;
+        if (ui.labSaveButton) ui.labSaveButton.disabled = active || !pending;
+        if (ui.labCancelButton) ui.labCancelButton.disabled = !active && !pending;
+        if (ui.labGestureLabel) ui.labGestureLabel.disabled = active || randomSetActive;
+        if (ui.labFileFormat) ui.labFileFormat.disabled = active;
+
+        setRecordingBadge();
+        updateLabMetrics();
     }
 
     function collectLabFrame(event) {
@@ -532,15 +669,17 @@ if (window.thuna) {
             yaw: Number(frame.yaw) || 0,
             motion: Number(frame.motion) || 0
         });
+        labRecording.lastTimestamp = timestamp;
 
         const now = Date.now();
         if (now - labLastPaint > 200) {
             labLastPaint = now;
+            updateLabMetrics();
             const count = labRecording.samples.length;
-            const duration = count > 1
-                ? labRecording.samples[count - 1].elapsedMs
-                : 0;
-            labSetStatus(`Recording ${labRecording.label}: ${count} samples, ${duration} ms`);
+            const duration = count > 1 ? labRecording.samples[count - 1].elapsedMs : 0;
+            labSetStatus(
+                `Recording ${labRecording.label} — ${count} samples, ${formatDuration(duration)}.`
+            );
         }
     }
 
@@ -551,8 +690,12 @@ if (window.thuna) {
             labSetStatus("Recording storage is unavailable in this window.");
             return;
         }
-        if (!isStreamActive()) {
-            labSetStatus("Connect the wristband to start recording live data.");
+        if (!isStreamActive() || connectionState.source !== "esp32") {
+            labSetStatus("Connect the real ESP32 wristband to start recording live data.");
+            return;
+        }
+        if (pendingLabRecording) {
+            labSetStatus("Save or discard the stopped recording before starting a new one.");
             return;
         }
 
@@ -567,39 +710,87 @@ if (window.thuna) {
             recordingMode: randomSetActive ? "random-unintended" : "intended",
             startedAt: new Date().toISOString(),
             firstTimestamp: null,
+            lastTimestamp: null,
             samples: []
         };
+        labLastPaint = 0;
 
+        setRecordingBadge();
+        updateLabMetrics();
         labSetStatus(randomSetActive
             ? `Random movement ${randomSetCount + 1}… perform an ordinary, unintended movement now.`
-            : `Recording ${label}… perform the movement now.`);
+            : `Recording ${label} — perform the movement now.`);
         renderConnection(connectionState);
     }
 
-    async function stopLabRecording(save) {
+    function stopLabRecording() {
         const active = labRecording;
         if (!active) return;
 
         labRecording = null;
-        renderConnection(connectionState);
 
-        if (!save) {
-            labSetStatus("Recording cancelled; nothing was saved.");
-            return;
+        if (!active.samples.length) {
+            pendingLabRecording = null;
+            labSetStatus("Stopped before any samples were captured; nothing to save.");
+        } else {
+            pendingLabRecording = active;
+            const count = active.samples.length;
+            const duration = count > 1 ? active.samples[count - 1].elapsedMs : 0;
+            labSetStatus(
+                `Recording stopped — ${count} samples captured over ` +
+                `${formatDuration(duration)}. Choose a label, then select Save Recording.`
+            );
+        }
+
+        renderConnection(connectionState);
+    }
+
+    async function saveLabRecording() {
+        const stopped = pendingLabRecording;
+        if (!stopped || !labApi) return;
+
+        const label = randomSetActive
+            ? "UNCLEAR"
+            : (ui.labGestureLabel ? ui.labGestureLabel.value : stopped.label);
+        const format = ui.labFileFormat ? ui.labFileFormat.value : stopped.format;
+
+        // FOOD trials keep the detected circle direction and completed-turn
+        // count as extra trial information. This reuses the same analysis
+        // module used by the offline checks; saving still succeeds if the
+        // analysis cannot run.
+        let foodDirection = "none";
+        let foodCircleCount = 0;
+        if (label === "FOOD" && analysis) {
+            try {
+                const metrics = analysis.analyseRecording({
+                    label,
+                    samples: stopped.samples
+                });
+                if (metrics && metrics.circle) {
+                    foodDirection = metrics.circle.direction || "none";
+                    foodCircleCount = metrics.circle.completedTurns || 0;
+                }
+            } catch (error) {
+                console.warn("THUNA: FOOD circle metadata unavailable:", error);
+            }
         }
 
         try {
-            const recording = storage.buildRecording(active.label, active.samples, {
-                source: active.source,
-                endpoint: active.endpoint,
-                startedAt: active.startedAt
+            const recording = storage.buildRecording(label, stopped.samples, {
+                source: stopped.source,
+                endpoint: stopped.endpoint,
+                startedAt: stopped.startedAt,
+                foodDirection,
+                foodCircleCount
             });
             const saved = await labApi.saveRecording({
-                format: active.format,
+                format,
                 recording
             });
 
-            if (randomSetActive && active.label === "UNCLEAR") {
+            pendingLabRecording = null;
+
+            if (randomSetActive && label === "UNCLEAR") {
                 randomSetCount += 1;
                 if (randomSetCount >= 5) {
                     randomSetActive = false;
@@ -613,15 +804,28 @@ if (window.thuna) {
                         `${randomSetCount}/5 (${recording.sampleCount} samples).`
                     );
                 }
-                renderConnection(connectionState);
             } else {
-                labSetStatus(`Saved ${saved.name} (${recording.sampleCount} samples).`);
+                const foodNote = label === "FOOD"
+                    ? ` Circle: ${foodCircleCount} complete, ${foodDirection}.`
+                    : "";
+                labSetStatus(
+                    `Saved ${saved.name} — ${recording.sampleCount} samples, ` +
+                    `${formatDuration(recording.durationMs)}.${foodNote}`
+                );
             }
 
             await refreshLabRecordings({ quiet: true });
+            renderConnection(connectionState);
         } catch (error) {
             labSetStatus(`Could not save recording: ${error && error.message ? error.message : error}`);
         }
+    }
+
+    function discardLabRecording() {
+        labRecording = null;
+        pendingLabRecording = null;
+        labSetStatus("Recording discarded; nothing was saved.");
+        renderConnection(connectionState);
     }
 
     async function refreshLabRecordings(options) {
@@ -813,10 +1017,16 @@ if (window.thuna) {
         ui.labStartButton.addEventListener("click", startLabRecording);
     }
     if (ui.labStopButton) {
-        ui.labStopButton.addEventListener("click", () => stopLabRecording(true));
+        ui.labStopButton.addEventListener("click", stopLabRecording);
+    }
+    if (ui.labSaveButton) {
+        ui.labSaveButton.addEventListener("click", saveLabRecording);
     }
     if (ui.labCancelButton) {
-        ui.labCancelButton.addEventListener("click", () => stopLabRecording(false));
+        ui.labCancelButton.addEventListener("click", discardLabRecording);
+    }
+    if (ui.labGestureLabel) {
+        ui.labGestureLabel.addEventListener("change", updateLabMetrics);
     }
     if (ui.labRefreshButton) {
         ui.labRefreshButton.addEventListener("click", refreshLabRecordings);
@@ -846,10 +1056,10 @@ if (window.thuna) {
                 labSetStatus(`Recording folder unavailable: ${error && error.message ? error.message : error}`);
             });
     } else {
-        labSetStatus("Gesture recording lab unavailable: secure preload API not found.");
-        ["labStartButton", "labStopButton", "labCancelButton", "labRefreshButton",
-            "labAnalyseButton", "labClassifyButton", "labValidateButton",
-            "labRandomSetButton"].forEach((key) => {
+        labSetStatus("Live recording session unavailable: secure preload API not found.");
+        ["labStartButton", "labStopButton", "labSaveButton", "labCancelButton",
+            "labRefreshButton", "labAnalyseButton", "labClassifyButton",
+            "labValidateButton", "labRandomSetButton"].forEach((key) => {
             if (ui[key]) ui[key].disabled = true;
         });
     }

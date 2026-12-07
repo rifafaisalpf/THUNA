@@ -975,7 +975,9 @@ footer {
 
     .status-grid,
     .device-layout,
-    .sensor-readout {
+    .sensor-readout,
+    .live-sensor-grid,
+    .recording-metrics {
         grid-template-columns: 1fr;
     }
 
@@ -1004,7 +1006,7 @@ footer {
     }
 }
 
-/* Gesture lab (development panel) */
+/* Live recording session */
 .gesture-lab {
     gap: 12px;
 }
@@ -1069,9 +1071,121 @@ footer {
     font-weight: 600;
 }
 
-body.presentation-mode .gesture-lab,
-body.presentation-mode .calibration-card {
-    display: none !important;
+/* Live recording session */
+.live-recording-card {
+    grid-column: 1 / -1;
+    gap: 14px;
+}
+
+.recording-card-heading {
+    align-items: flex-start;
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+}
+
+.recording-card-heading h3 {
+    margin: 0;
+}
+
+.recording-badge {
+    background: var(--color-secondary-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    color: var(--color-body);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    padding: 6px 12px;
+    white-space: nowrap;
+}
+
+.recording-badge.is-recording {
+    background: rgba(137, 87, 229, 0.14);
+    border-color: rgba(137, 87, 229, 0.45);
+    color: var(--color-purple-hover);
+}
+
+.recording-badge.is-pending {
+    background: rgba(137, 87, 229, 0.08);
+    border-color: rgba(137, 87, 229, 0.3);
+    color: var(--color-purple);
+}
+
+.live-sensor-grid {
+    background: var(--color-surface-soft);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-button);
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 14px;
+}
+
+.live-sensor-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.live-sensor-title {
+    color: var(--color-muted);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+}
+
+.live-sensor-values {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.live-sensor-values div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.live-sensor-values span {
+    color: var(--color-muted);
+    font-size: 10px;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+}
+
+.live-sensor-values strong {
+    color: var(--color-forest);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.recording-metrics {
+    border-top: 1px solid var(--color-border);
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-top: 12px;
+}
+
+.recording-metrics div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.recording-metrics span {
+    color: var(--color-muted);
+    font-size: 9px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+}
+
+.recording-metrics strong {
+    color: var(--color-forest);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
 }
 
 /* Gesture library */
@@ -1180,6 +1294,16 @@ body.presentation-mode .calibration-card {
 }
 
 .gesture-card--food .gesture-illustration {
+    background: rgba(137, 87, 229, 0.10);
+    color: var(--color-accent);
+}
+
+.gesture-card--washroom .gesture-illustration {
+    background: rgba(49, 91, 67, 0.10);
+    color: var(--color-forest-light);
+}
+
+.gesture-card--help .gesture-illustration {
     background: rgba(137, 87, 229, 0.10);
     color: var(--color-accent);
 }
