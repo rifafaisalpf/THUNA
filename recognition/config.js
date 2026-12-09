@@ -55,7 +55,7 @@
             FOOD_MIN_ROUNDNESS: 0.50,           // Circle must use both axes
             FOOD_MIN_RADIUS_DEG: 2,             // Absolute radius noise floor
             FOOD_RADIUS_FRACTION: 0.05,         // Radius gate relative to loop size
-            FOOD_MAX_RADIUS_CV: 1.00,           // Loose geometry guard
+            FOOD_MAX_RADIUS_CV: 0.45,           // Loose geometry guard
             FOOD_MAX_PHASE_STEP_DEG: 180,       // Sampling discontinuity guard
             FOOD_REVERSAL_TOLERANCE_DEG: 45,    // Allow small corrections, not a reverse circle
             FOOD_TURN_CLOSURE_TOLERANCE_DEG: 20, // Sampling/trim tolerance for a closed loop
@@ -168,7 +168,7 @@
                 requireConsistentDirection: true,
                 maxResidualTurns: 0.25,
                 minRoundness: 0.50,
-                maxRadiusCv: 1.00,
+                maxRadiusCv: 0.45,
                 minSmoothness: 0.85,
                 minQuadrants: 3,
                 minPhaseCoverage: 0.60,
