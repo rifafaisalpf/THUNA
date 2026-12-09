@@ -55,7 +55,7 @@
             FOOD_MIN_ROUNDNESS: 0.50,           // Circle must use both axes
             FOOD_MIN_RADIUS_DEG: 2,             // Absolute radius noise floor
             FOOD_RADIUS_FRACTION: 0.05,         // Radius gate relative to loop size
-            FOOD_MAX_RADIUS_CV: 1.00,           // Loose geometry guard
+            FOOD_MAX_RADIUS_CV: 0.45,           // Loose geometry guard
             FOOD_MAX_PHASE_STEP_DEG: 150,       // Sampling discontinuity guard
             FOOD_REVERSAL_TOLERANCE_DEG: 45,    // Allow small corrections, not a reverse circle
             FOOD_TURN_CLOSURE_TOLERANCE_DEG: 20, // Sampling/trim tolerance for a closed loop
@@ -65,8 +65,8 @@
             FOOD_MIN_QUADRANTS: 3,              // Line-like motion is not a circle
             FOOD_CANDIDATE_MIN_ABS_TURNS: 0.75, // Route circular-looking motion to FOOD checks
             FOOD_REQUIRED_TURNS: 2,             // Exactly two completed revolutions
-            FOOD_TURN_SEC_MIN: 0.30,            // Same plausibility floor as CYCLE_SEC_MIN
-            FOOD_TURN_SEC_MAX: 4.0,             // Same plausibility ceiling as CYCLE_SEC_MAX
+            FOOD_TURN_SEC_MIN: 0.50,            // Same plausibility floor as CYCLE_SEC_MIN
+            FOOD_TURN_SEC_MAX: 3.0,             // Same plausibility ceiling as CYCLE_SEC_MAX
 
             // WASHROOM — exactly one complete circle in one direction.
             // It reuses the FOOD roll/pitch geometry and turn-speed guards;
