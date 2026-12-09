@@ -168,7 +168,7 @@
                 requireConsistentDirection: true,
                 maxResidualTurns: 0.25,
                 minRoundness: 0.50,
-                maxRadiusCv: 0.45,
+                maxRadiusCv: 1.00,
                 minSmoothness: 0.85,
                 minQuadrants: 3,
                 minPhaseCoverage: 0.60,
