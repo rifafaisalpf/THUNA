@@ -51,7 +51,7 @@
 
             // FOOD — exactly two complete circles in the same direction.
             // Geometry/sampling rules only; not derived from old FOOD recordings.
-            FOOD_MIN_AXIS_RANGE_DEG: 10,        // Both roll and pitch must move
+            FOOD_MIN_AXIS_RANGE_DEG: 23,        // Both roll and pitch must move
             FOOD_MIN_ROUNDNESS: 0.50,           // Circle must use both axes
             FOOD_MIN_RADIUS_DEG: 2,             // Absolute radius noise floor
             FOOD_RADIUS_FRACTION: 0.05,         // Radius gate relative to loop size
