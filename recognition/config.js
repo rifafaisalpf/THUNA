@@ -42,17 +42,17 @@
             CYCLE_SEC_MAX: 4.0,         // Allow slower natural gestures
 
             // YES — predominantly vertical (pitch)
-            PITCH_SWING_DEG: 8,         // Absolute floor only; relative rule dominates
-            UD_MIN_RANGE: 10,
+            PITCH_SWING_DEG: 12,         // Absolute floor only; relative rule dominates
+            UD_MIN_RANGE: 15,
 
             // NO — predominantly horizontal (yaw)
-            YAW_SWING_DEG: 6,
-            LR_MIN_RANGE: 10,
+            YAW_SWING_DEG: 12,
+            LR_MIN_RANGE: 15,
 
             // FOOD — exactly two complete circles in the same direction.
             // Geometry/sampling rules only; not derived from old FOOD recordings.
-            FOOD_MIN_AXIS_RANGE_DEG: 23,        // Both roll and pitch must move
-            FOOD_MIN_ROUNDNESS: 0.50,           // Circle must use both axes
+            FOOD_MIN_AXIS_RANGE_DEG: 18,        // Both roll and pitch must move
+            FOOD_MIN_ROUNDNESS: 0.35,           // Circle must use both axes
             FOOD_MIN_RADIUS_DEG: 2,             // Absolute radius noise floor
             FOOD_RADIUS_FRACTION: 0.05,         // Radius gate relative to loop size
             FOOD_MAX_RADIUS_CV: 0.45,           // Loose geometry guard
@@ -167,16 +167,16 @@
                 turns: { min: 2, max: 2 },
                 requireConsistentDirection: true,
                 maxResidualTurns: 0.25,
-                minRoundness: 0.50,
+                minRoundness: 0.35,
                 maxRadiusCv: 0.45,
                 minSmoothness: 0.85,
                 minQuadrants: 3,
                 minPhaseCoverage: 0.60,
                 candidate: {
                     minRoundness: 0.50,
-                    minAbsoluteTurns: 0.80,
+                    minAbsoluteTurns: 0.60,
                     minQuadrants: 3,
-                    minPhaseCoverage: 0.60
+                    minPhaseCoverage: 0.40
                 }
             },
 
