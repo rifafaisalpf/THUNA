@@ -125,9 +125,9 @@
     function createSensorReceiver(options) {
         const opts = options || {};
         const pollIntervalMs = opts.pollIntervalMs || 20;
-        const requestTimeoutMs = opts.requestTimeoutMs || 800;
-        const stallTimeoutMs = opts.stallTimeoutMs || 1500;
-        const healthTimeoutMs = opts.healthTimeoutMs || 2000;
+        const requestTimeoutMs = opts.requestTimeoutMs || 5000;
+        const stallTimeoutMs = opts.stallTimeoutMs || 5000;
+        const healthTimeoutMs = opts.healthTimeoutMs || 8000;
         const reconnectBaseMs = opts.reconnectBaseMs || 1500;
         const reconnectMaxMs = opts.reconnectMaxMs || 10000;
         const fetchImpl = opts.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
@@ -382,6 +382,7 @@
             if (!isRunning || source !== 'esp32') return;
 
             setPhase('health');
+            console.info(`[THUNA] Health check: GET ${healthEndpoint} (timeout ${healthTimeoutMs}ms)`);
 
             let response;
             try {
@@ -390,13 +391,15 @@
                 if (!isRunning || source !== 'esp32') return;
                 const timedOut = error && error.name === 'AbortError';
                 if (timedOut) {
+                    console.warn('[THUNA] Health check timed out after', healthTimeoutMs, 'ms:', healthEndpoint);
                     reportFailure(ERROR_CODES.HEALTH_TIMEOUT,
                         `ESP32 health check timed out after ${healthTimeoutMs} ms at ` +
-                        `${healthEndpoint}. Check the IP address, Wi-Fi network, and that the board is powered.`);
+                        `${healthEndpoint}. Verify the ESP32 is on the same Wi-Fi network, the IP is correct, and the board is powered.`);
                 } else {
+                    console.warn('[THUNA] Health check network error:', errorMessage(error), 'at', healthEndpoint);
                     reportFailure(ERROR_CODES.DEVICE_UNREACHABLE,
                         `Cannot reach the ESP32 health endpoint at ${healthEndpoint}. ` +
-                        'Check the IP address, that the board is powered, and that it is on the same Wi-Fi network.');
+                        `Network/fetch error: ${errorMessage(error)}. Check IP, power, and same Wi-Fi network.`);
                 }
                 return;
             }
@@ -452,6 +455,7 @@
                     'HTTP fetch is unavailable in this environment.');
                 return;
             }
+            console.debug('[THUNA] Polling sensor:', endpoint);
 
             let failure = null;
 
@@ -548,6 +552,7 @@
             packetCount = 0;
             hasConnected = false;
             reconnectAttempts = 0;
+            console.info('[THUNA] Connecting to ESP32:', { endpoint, healthEndpoint });
             setStatus(CONNECTION_STATUS.CONNECTING, null, null);
             setPhase('health');
             startWatchdog();

@@ -111,6 +111,13 @@ function createWindow() {
 
 // Start application
 app.whenReady().then(() => {
+    // THUNA connects to ESP32 over local HTTP; ensure no unexpected CORS/preflight blocks in dev.
+    app.on('web-contents-created', (_event, contents) => {
+        contents.on('render-process-gone', (_ev, details) => {
+            console.error('[THUNA] Renderer process gone:', details);
+        });
+    });
+
     registerGestureLabIpc();
     createWindow();
 

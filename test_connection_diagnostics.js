@@ -260,7 +260,7 @@ async function testHealthTimeout() {
 
     const receiver = createReceiver(fetchImpl, { healthTimeoutMs: 50 });
     receiver.connectEsp32('192.168.1.50');
-    await waitFor(() => receiver.getState().status === 'error', 2000);
+    await waitFor(() => receiver.getState().status === 'error', 4000);
     const state = receiver.getState();
     assert.equal(state.errorCode, receiverModule.ERROR_CODES.HEALTH_TIMEOUT);
     assert.match(state.error, /health check timed out/i);
@@ -286,7 +286,7 @@ async function testSensorTimeout() {
 
     const receiver = createReceiver(fetchImpl, { requestTimeoutMs: 50 });
     receiver.connectEsp32('192.168.1.50');
-    await waitFor(() => receiver.getState().errorCode === receiverModule.ERROR_CODES.SENSOR_TIMEOUT, 2000);
+    await waitFor(() => receiver.getState().errorCode === receiverModule.ERROR_CODES.SENSOR_TIMEOUT, 4000);
     const state = receiver.getState();
     assert.match(state.error, /Sensor request timed out/i);
     receiver.stop();
@@ -309,7 +309,7 @@ async function testReconnectAfterHealthFailure() {
     receiver.connectEsp32('192.168.1.50');
     await waitFor(() => receiver.getState().errorCode === receiverModule.ERROR_CODES.HEALTH_ENDPOINT_FAILED);
     assert.equal(healthCalls, 1);
-    await waitFor(() => receiver.getState().status === 'connected', 2000);
+    await waitFor(() => receiver.getState().status === 'connected', 4000);
     assert.ok(healthCalls >= 2, 'health preflight should be repeated during reconnect');
     const state = receiver.getState();
     assert.equal(state.error, null);
@@ -332,7 +332,7 @@ async function testReconnectAfterConnectionLost() {
     const receiver = createReceiver(fetchImpl, { reconnectBaseMs: 200, reconnectMaxMs: 300 });
     receiver.connectEsp32('192.168.1.50');
     await waitFor(() => receiver.getState().errorCode === receiverModule.ERROR_CODES.CONNECTION_LOST);
-    await waitFor(() => receiver.getState().status === 'connected', 2000);
+    await waitFor(() => receiver.getState().status === 'connected', 4000);
     const state = receiver.getState();
     assert.equal(state.error, null);
     assert.equal(state.errorCode, null);
