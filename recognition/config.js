@@ -167,13 +167,13 @@
                 turns: { min: 2, max: 2 },
                 requireConsistentDirection: true,
                 maxResidualTurns: 0.25,
-                minRoundness: 0.45,
-                maxRadiusCv: 0.85,
-                minSmoothness: 0.35,
+                minRoundness: 0.50,
+                maxRadiusCv: 0.45,
+                minSmoothness: 0.85,
                 minQuadrants: 3,
                 minPhaseCoverage: 0.60,
                 candidate: {
-                    minRoundness: 0.45,
+                    minRoundness: 0.50,
                     minAbsoluteTurns: 0.80,
                     minQuadrants: 3,
                     minPhaseCoverage: 0.60
