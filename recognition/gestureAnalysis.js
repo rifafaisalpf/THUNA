@@ -13,6 +13,16 @@
     const circleModule = (typeof module === 'object' && module.exports)
         ? require('./circleAnalysis')
         : root.thunaCircleAnalysis;
+    const storageModule = (typeof module === 'object' && module.exports)
+        ? require('./gestureStorage')
+        : root.thunaGestureStorage;
+
+    const KNOWN_LABELS = (storageModule && Array.isArray(storageModule.LABELS))
+        ? storageModule.LABELS.slice()
+        : ['YES', 'NO', 'FOOD', 'WASHROOM', 'HELP', 'UNCLEAR'];
+    const displayLabel = (storageModule && typeof storageModule.displayLabel === 'function')
+        ? storageModule.displayLabel
+        : function (label) { return String(label || 'UNCLEAR'); };
 
     const cfg = configModule.THUNA_CONFIG.analysis;
     const validationCfg = configModule.THUNA_CONFIG.validation || {};
@@ -354,7 +364,11 @@
 
     function proposalFromConfig(label) {
         const source = validationCfg[label];
-        if (!source) {
+        // Only labels with actual candidate thresholds get a proposal.
+        // WASHROOM, HELP and UNCLEAR are recorded/analysed but have no
+        // candidate validation range in config.js.
+        if (!source || !(source.axis || source.axes || source.rangeDeg ||
+            source.cycles || source.turns || source.FOOD)) {
             return { available: false, reason: 'no validation proposal configured' };
         }
         return {
@@ -381,7 +395,17 @@
         }).filter((entry) => entry.metrics.valid);
 
         const groups = {};
-        const labels = ['YES', 'NO', 'FOOD', 'UNCLEAR'];
+        // Start from the canonical label list, then append any extra labels
+        // found in the selected recordings. This keeps WASHROOM/HELP and any
+        // future gesture category visible instead of silently dropping them.
+        const labels = [];
+        KNOWN_LABELS.forEach((label) => {
+            if (labels.indexOf(label) === -1) labels.push(label);
+        });
+        analysed.forEach((entry) => {
+            const label = entry.label || 'UNCLEAR';
+            if (labels.indexOf(label) === -1) labels.push(label);
+        });
 
         labels.forEach((label) => {
             const rows = analysed.filter((entry) => entry.label === label);
@@ -430,6 +454,7 @@
         return {
             analysedCount: analysed.length,
             skippedCount: (entries || []).length - analysed.length,
+            labels,
             groups,
             proposals,
             unclearCount: unclear ? unclear.count : 0,
@@ -466,10 +491,11 @@
         }
         lines.push('');
 
-        ['YES', 'NO', 'FOOD', 'UNCLEAR'].forEach((label) => {
+        const labels = summary.labels || KNOWN_LABELS;
+        labels.forEach((label) => {
             const group = summary.groups[label];
             if (!group || !group.count) {
-                lines.push(`${label}: no recordings`);
+                lines.push(`${displayLabel(label)}: no recordings`);
                 lines.push('');
                 return;
             }
@@ -478,7 +504,10 @@
                 .map((axis) => `${axis} ${group.dominantAxes[axis]}`)
                 .join(', ');
 
-            lines.push(`${label} (${group.count} recording${group.count === 1 ? '' : 's'})`);
+            lines.push(
+                `${displayLabel(label)} (${group.count} ` +
+                `recording${group.count === 1 ? '' : 's'})`
+            );
             lines.push(`  dominant axis: ${axes}`);
             lines.push(`  dominant angle range: ${fmtStats(group.dominantRange, '°')}`);
             lines.push(`  cross-axis ratio: ${fmtStats(group.crossAxisRatio, '')}`);
@@ -498,13 +527,13 @@
 
         lines.push('PROPOSED VALIDATION RANGES (not applied to classifier)');
         lines.push('----------------------------------------------------');
-        ['YES', 'NO', 'FOOD'].forEach((label) => {
+        labels.forEach((label) => {
             const p = summary.proposals[label];
             if (!p || !p.available) {
-                lines.push(`${label}: ${p ? p.reason : 'not available'}`);
+                lines.push(`${displayLabel(label)}: (no validation proposal configured)`);
                 return;
             }
-            lines.push(`${label}:`);
+            lines.push(`${displayLabel(label)}:`);
             if (p.axis) {
                 lines.push(`  dominant axis: ${p.axis}`);
             }

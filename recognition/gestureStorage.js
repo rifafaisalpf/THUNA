@@ -7,10 +7,41 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
 
-    const LABELS = ['YES', 'NO', 'FOOD', 'WASHROOM', 'HELP', 'UNCLEAR'];
+    const LABELS = [
+        'YES', 'NO', 'FOOD', 'WASHROOM', 'HELP', 'UNCLEAR',
+        // Experimental comparison labels. These are additive only: production
+        // classifier logic continues to use its original gesture identifiers.
+        'EXPERIMENTAL_WRIST_CONE',
+        'EXPERIMENTAL_HORIZONTAL_CIRCLE',
+        'EXPERIMENTAL_VERTICAL_CIRCLE',
+        'EXPERIMENTAL_STILL_BASELINE'
+    ];
+
+    // User-facing names. The internal identifiers in LABELS are what get
+    // written into recording files, so display names can change without
+    // invalidating the existing dataset.
+    const DISPLAY_NAMES = {
+        YES: 'YES',
+        NO: 'NO',
+        FOOD: 'FOOD',
+        WASHROOM: 'I WANT TO GO TO THE WASHROOM',
+        HELP: 'HELP',
+        UNCLEAR: 'UNCLEAR',
+        EXPERIMENTAL_WRIST_CONE: 'EXP: Wrist cone circles',
+        EXPERIMENTAL_HORIZONTAL_CIRCLE: 'EXP: Horizontal circles',
+        EXPERIMENTAL_VERTICAL_CIRCLE: 'EXP: Vertical-plane circles',
+        EXPERIMENTAL_STILL_BASELINE: 'EXP: Still-hand baseline'
+    };
+
+    function displayLabel(label) {
+        const key = String(label || '').trim().toUpperCase();
+        if (DISPLAY_NAMES[key]) return DISPLAY_NAMES[key];
+        return key || 'UNCLEAR';
+    }
+
     const META_FIELDS = [
         'label', 'source', 'endpoint', 'startedAt', 'durationMs',
-        'foodDirection', 'foodCircleCount'
+        'foodDirection', 'foodCircleCount', 'experimentalType'
     ];
     const SAMPLE_FIELDS = [
         'timestamp', 'elapsedMs',
@@ -73,13 +104,16 @@
         const foodDirection = ['clockwise', 'anticlockwise'].indexOf(rawDirection) !== -1
             ? rawDirection
             : 'none';
+        const experimentalTypeRaw = String(meta.experimentalType || meta.experimental_type || '').trim().toLowerCase();
+        const allowedExpTypes = ['wrist_cone', 'horizontal', 'vertical_plane', 'still_baseline'];
+        const experimentalType = allowedExpTypes.indexOf(experimentalTypeRaw) !== -1 ? experimentalTypeRaw : undefined;
 
         list.forEach((sample, index) => {
             sample.elapsedMs = sample.timestamp - list[0].timestamp;
             if (!Number.isFinite(sample.elapsedMs)) sample.elapsedMs = index * 20;
         });
 
-        return {
+        const out = {
             label: normaliseLabel(label || meta.label),
             source: String(meta.source || 'unknown'),
             endpoint: String(meta.endpoint || ''),
@@ -93,6 +127,8 @@
             sampleCount: list.length,
             samples: list
         };
+        if (experimentalType) out.experimentalType = experimentalType;
+        return out;
     }
 
     function normaliseRecording(recording) {
@@ -187,6 +223,7 @@
             durationMs: first.durationMs,
             foodDirection: first.foodDirection,
             foodCircleCount: toNumber(first.foodCircleCount, 0),
+            experimentalType: first.experimentalType || first.experimental_type,
             samples: rows.map((row) => {
                 const sample = {};
                 SAMPLE_FIELDS.forEach((field) => {
@@ -234,6 +271,8 @@
 
     return {
         LABELS,
+        DISPLAY_NAMES,
+        displayLabel,
         META_FIELDS,
         SAMPLE_FIELDS,
         toNumber,

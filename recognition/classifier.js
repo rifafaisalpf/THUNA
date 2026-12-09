@@ -21,7 +21,7 @@
         YES: 'YES',
         NO: 'NO',
         FOOD: 'I NEED FOOD',
-        WASHROOM: 'I NEED WASHROOM',
+        WASHROOM: 'I WANT TO GO TO THE WASHROOM',
         HELP: 'I NEED HELP'
     };
 

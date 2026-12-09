@@ -33,8 +33,12 @@ The application is designed around caregiver-assisted operation, with gesture-to
 | YES | Up-and-down movement | Agreement |
 | NO | Side-to-side movement | Disagreement |
 | FOOD | Exactly two complete circles in the same direction | I need food |
-| WASHROOM | Exactly one complete circle | I need the washroom |
+| WASHROOM | Exactly one complete circle | I want to go to the washroom |
 | HELP | Two distinct gentle wrist taps | I need help |
+
+The internal dataset identifier for the washroom gesture remains `WASHROOM`
+(recording filenames and stored labels); the interface displays
+"I WANT TO GO TO THE WASHROOM".
 
 FOOD and WASHROOM reuse the same circular-motion analysis and differ only by
 the number of completed turns. Mixed-direction FOOD pairs and extra partial
@@ -47,6 +51,28 @@ quiet gap and only applies when the wrist does not swing far.
 > unfinished two-circle FOOD attempt can currently look like an intentional
 > WASHROOM, so do not claim reliable five-gesture recognition until hardware
 > trials have been collected and reviewed.
+
+### Data-driven gesture analysis
+
+The desktop **Gesture lab** loads the stored MPU6050 recordings and builds a
+reference profile for each gesture from the real sensor traces:
+
+- Recordings are grouped by their stored label (YES, NO, FOOD, WASHROOM, HELP).
+- A deterministic split holds out the last part of each group for validation, so
+  a recording is never used both to build a profile and to score it.
+- Profiles combine resampled, min-max-normalised orientation/gyro traces
+  (compared with DTW) and duration/cycle/turn features, so speed and duration
+  differences do not dominate the match.
+- *Analyse patterns* reports per-gesture average/median/standard deviation,
+  individual readings and charts, the reference template, pairwise similarity
+  between recordings, and a held-out validation/confusion matrix.
+- Uncertain or ambiguous matches are rejected as UNKNOWN/UNCLEAR instead of
+  being forced into the nearest gesture.
+
+This analysis is read-only: it never deletes recordings and does not change the
+production classifier or the live ESP32 recording path. The WASHROOM label is
+displayed as "I WANT TO GO TO THE WASHROOM" while the stored identifier remains
+`WASHROOM`.
 
 ## System Architecture
 

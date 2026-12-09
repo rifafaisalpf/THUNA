@@ -147,6 +147,8 @@ if (window.thuna) {
     const analysis = window.thunaGestureAnalysis;
     const validationModel = window.thunaValidationModel;
     const labApi = window.thuna && window.thuna.gestureLab;
+    const experimentalComparison = window.thunaExperimentalPlaneComparison;
+    const gestureProfiles = window.thunaGestureProfiles;
 
     if (!receiver || !processor || !recorder || !classifier) {
         console.error("THUNA: a recognition module failed to load. Live monitoring is unavailable.");
@@ -154,6 +156,13 @@ if (window.thuna) {
     }
 
     const byId = (id) => document.getElementById(id);
+
+    // Internal identifiers (YES, NO, FOOD, WASHROOM, HELP, UNCLEAR) are kept
+    // in the dataset; only the text shown to the user changes.
+    const displayGestureLabel = (label) =>
+        (storage && typeof storage.displayLabel === "function"
+            ? storage.displayLabel(label)
+            : String(label || "UNCLEAR"));
 
     const ui = {
         overviewConnectionText: byId("overviewConnectionText"),
@@ -203,12 +212,16 @@ if (window.thuna) {
         labDirectory: byId("labDirectory"),
         labRefreshButton: byId("labRefreshButton"),
         labAnalyseButton: byId("labAnalyseButton"),
+        profileAnalyseButton: byId("profileAnalyseButton"),
         labClassifyButton: byId("labClassifyButton"),
         labValidateButton: byId("labValidateButton"),
         labRandomSetButton: byId("labRandomSetButton"),
         labRandomProgress: byId("labRandomProgress"),
         labRecordingList: byId("labRecordingList"),
-        labReport: byId("labReport")
+        labReport: byId("labReport"),
+        expMovementType: byId("expMovementType"),
+        expStatus: byId("expStatus"),
+        expAnalyseButton: byId("expAnalyseButton")
     };
 
     const LANGUAGE_CODES = {
@@ -434,7 +447,11 @@ if (window.thuna) {
         lastResult = result;
 
         if (result.recognized) {
-            if (ui.lastGesture) ui.lastGesture.textContent = result.gesture || "—";
+            if (ui.lastGesture) {
+                ui.lastGesture.textContent = result.gesture
+                    ? displayGestureLabel(result.gesture)
+                    : "—";
+            }
             if (ui.communicationText) ui.communicationText.textContent = result.message || "";
             if (ui.gestureDetail) {
                 ui.gestureDetail.textContent =
@@ -567,7 +584,13 @@ if (window.thuna) {
     }
 
     function labSetReport(text) {
-        if (ui.labReport) ui.labReport.textContent = text;
+        if (!ui.labReport) return;
+        if ('value' in ui.labReport) ui.labReport.value = text;
+        else ui.labReport.textContent = text;
+    }
+    function labSetReportHtml(html) {
+        if (!ui.labReport) return;
+        ui.labReport.innerHTML = html;
     }
 
     function formatBytes(bytes) {
@@ -598,7 +621,7 @@ if (window.thuna) {
                 : current.label)
             : "—";
 
-        setText(ui.labMetricLabel, label);
+        setText(ui.labMetricLabel, current ? displayGestureLabel(label) : label);
         setText(ui.labDuration, formatDuration(duration));
         setText(ui.labSampleCount, String(count));
     }
@@ -678,7 +701,8 @@ if (window.thuna) {
             const count = labRecording.samples.length;
             const duration = count > 1 ? labRecording.samples[count - 1].elapsedMs : 0;
             labSetStatus(
-                `Recording ${labRecording.label} — ${count} samples, ${formatDuration(duration)}.`
+                `Recording ${displayGestureLabel(labRecording.label)} — ` +
+                `${count} samples, ${formatDuration(duration)}.`
             );
         }
     }
@@ -699,15 +723,24 @@ if (window.thuna) {
             return;
         }
 
-        const label = randomSetActive
+        const expType = ui.expMovementType ? ui.expMovementType.value : "wrist_cone";
+        const expLabels = {
+            wrist_cone: "EXPERIMENTAL_WRIST_CONE",
+            horizontal: "EXPERIMENTAL_HORIZONTAL_CIRCLE",
+            vertical_plane: "EXPERIMENTAL_VERTICAL_CIRCLE",
+            still_baseline: "EXPERIMENTAL_STILL_BASELINE"
+        };
+        const useExp = expType && expLabels[expType];
+        const label = randomSetActive && !useExp
             ? "UNCLEAR"
-            : (ui.labGestureLabel ? ui.labGestureLabel.value : "UNCLEAR");
+            : (useExp ? expLabels[expType] : (ui.labGestureLabel ? ui.labGestureLabel.value : "UNCLEAR"));
         labRecording = {
             label,
             format: ui.labFileFormat ? ui.labFileFormat.value : "json",
             source: connectionState.source,
             endpoint: connectionState.endpoint,
-            recordingMode: randomSetActive ? "random-unintended" : "intended",
+            recordingMode: randomSetActive && !useExp ? "random-unintended" : "intended",
+            experimentalType: useExp ? expType : undefined,
             startedAt: new Date().toISOString(),
             firstTimestamp: null,
             lastTimestamp: null,
@@ -717,9 +750,12 @@ if (window.thuna) {
 
         setRecordingBadge();
         updateLabMetrics();
-        labSetStatus(randomSetActive
-            ? `Random movement ${randomSetCount + 1}… perform an ordinary, unintended movement now.`
-            : `Recording ${label} — perform the movement now.`);
+        const msg = useExp
+            ? `Recording experiment: ${displayGestureLabel(label)}. Perform the movement now.`
+            : (randomSetActive
+                ? `Random movement ${randomSetCount + 1}… perform an ordinary, unintended movement now.`
+                : `Recording ${displayGestureLabel(label)} — perform the movement now.`);
+        labSetStatus(msg);
         renderConnection(connectionState);
     }
 
@@ -781,7 +817,8 @@ if (window.thuna) {
                 endpoint: stopped.endpoint,
                 startedAt: stopped.startedAt,
                 foodDirection,
-                foodCircleCount
+                foodCircleCount,
+                experimentalType: stopped.experimentalType
             });
             const saved = await labApi.saveRecording({
                 format,
@@ -795,12 +832,13 @@ if (window.thuna) {
                 if (randomSetCount >= 5) {
                     randomSetActive = false;
                     labSetStatus(
-                        `Saved ${saved.name}. Random set complete (${randomSetCount}/5). ` +
+                        `Saved ${displayGestureLabel(label)}. Random set complete ` +
+                        `(${randomSetCount}/5). ` +
                         "Run the validation model to test rejection separately."
                     );
                 } else {
                     labSetStatus(
-                        `Saved ${saved.name} as random movement ` +
+                        `Saved ${displayGestureLabel(label)} as random movement ` +
                         `${randomSetCount}/5 (${recording.sampleCount} samples).`
                     );
                 }
@@ -809,7 +847,8 @@ if (window.thuna) {
                     ? ` Circle: ${foodCircleCount} complete, ${foodDirection}.`
                     : "";
                 labSetStatus(
-                    `Saved ${saved.name} — ${recording.sampleCount} samples, ` +
+                    `Saved ${displayGestureLabel(label)} — ` +
+                    `${recording.sampleCount} samples, ` +
                     `${formatDuration(recording.durationMs)}.${foodNote}`
                 );
             }
@@ -841,9 +880,12 @@ if (window.thuna) {
             ui.labRecordingList.innerHTML = "";
             files.forEach((file) => {
                 const option = document.createElement("option");
+                const label = file.label || String(file.name || "").split("_")[0];
                 option.value = file.name;
+                option.title = file.name;
                 option.textContent =
-                    `${file.name} · ${formatBytes(file.bytes)} · ${new Date(file.modifiedAt).toLocaleString()}`;
+                    `${displayGestureLabel(label)} · ${formatBytes(file.bytes)} · ` +
+                    `${new Date(file.modifiedAt).toLocaleString()}`;
                 option.selected = previouslySelected.has(file.name);
                 ui.labRecordingList.appendChild(option);
             });
@@ -888,6 +930,21 @@ if (window.thuna) {
 
         try {
             const recordings = await loadSelectedRecordings();
+
+            // Rich, data-driven report: per-gesture statistics, individual
+            // readings, charts, reference profiles, pairwise similarity and a
+            // held-out profile check. This covers every label found in the
+            // selected recordings (including WASHROOM and HELP) instead of a
+            // fixed whitelist.
+            if (gestureProfiles && typeof gestureProfiles.renderAnalysisHtml === "function") {
+                labSetReportHtml(gestureProfiles.renderAnalysisHtml(recordings));
+                labSetStatus(
+                    `Analysed ${recordings.length} recording` +
+                    `${recordings.length === 1 ? "" : "s"} with reference profiles.`
+                );
+                return;
+            }
+
             const entries = recordings.map((recording) => ({
                 name: recording.name,
                 label: recording.label,
@@ -899,6 +956,59 @@ if (window.thuna) {
         } catch (error) {
             labSetReport(`Analysis failed: ${error && error.message ? error.message : error}`);
             labSetStatus("Analysis failed.");
+        }
+    }
+
+    async function runProfileValidation() {
+        if (!gestureProfiles || typeof gestureProfiles.renderValidationHtml !== "function") {
+            labSetReport("Reference-profile module is unavailable.");
+            return;
+        }
+
+        try {
+            const recordings = await loadSelectedRecordings();
+            labSetReportHtml(gestureProfiles.renderValidationHtml(recordings));
+            labSetStatus(
+                "Reference-profile validation complete (train/validation separated). " +
+                "Production classifier unchanged."
+            );
+        } catch (error) {
+            labSetReport(`Reference-profile check failed: ${error && error.message ? error.message : error}`);
+            labSetStatus("Reference-profile check failed.");
+        }
+    }
+
+    async function runExperimentalPlaneAnalysis() {
+        if (!experimentalComparison) {
+            labSetReport("Experimental plane comparison module is unavailable.");
+            return;
+        }
+        try {
+            const recordings = await loadSelectedRecordings();
+            const analyses = recordings.map((recording) => {
+                const rec = Object.assign({}, recording, {
+                    name: recording.name,
+                    experimentalType: recording.experimentalType || recording.experimental_type || (
+                        String(recording.label || '').startsWith('EXPERIMENTAL_')
+                            ? (recording.label === 'EXPERIMENTAL_WRIST_CONE' ? 'wrist_cone'
+                                : recording.label === 'EXPERIMENTAL_HORIZONTAL_CIRCLE' ? 'horizontal'
+                                    : recording.label === 'EXPERIMENTAL_VERTICAL_CIRCLE' ? 'vertical_plane'
+                                        : recording.label === 'EXPERIMENTAL_STILL_BASELINE' ? 'still_baseline'
+                                            : null)
+                            : null
+                    )
+                });
+                return experimentalComparison.analyseRecording(rec);
+            });
+            if (typeof experimentalComparison.renderAnalysisHtml === "function") {
+                labSetReportHtml(experimentalComparison.renderAnalysisHtml(analyses, recordings));
+            } else {
+                labSetReport(experimentalComparison.formatAnalysisReport(analyses));
+            }
+            labSetStatus(`Experimental plane analysis complete for ${recordings.length} recording${recordings.length === 1 ? '' : 's'}.`);
+        } catch (error) {
+            labSetReport(`Experimental analysis failed: ${error && error.message ? error.message : error}`);
+            labSetStatus("Experimental analysis failed.");
         }
     }
 
@@ -1034,11 +1144,25 @@ if (window.thuna) {
     if (ui.labAnalyseButton) {
         ui.labAnalyseButton.addEventListener("click", analyseLabRecordings);
     }
+    if (ui.profileAnalyseButton) {
+        ui.profileAnalyseButton.addEventListener("click", runProfileValidation);
+    }
     if (ui.labClassifyButton) {
         ui.labClassifyButton.addEventListener("click", checkLabRecordings);
     }
     if (ui.labValidateButton) {
         ui.labValidateButton.addEventListener("click", runLabValidation);
+    }
+    if (ui.expAnalyseButton) {
+        ui.expAnalyseButton.addEventListener("click", runExperimentalPlaneAnalysis);
+    }
+    if (ui.expMovementType) {
+        ui.expMovementType.addEventListener("change", function () {
+            if (ui.expStatus) {
+                const display = ui.expMovementType.options[ui.expMovementType.selectedIndex].text;
+                ui.expStatus.textContent = `Selected: ${display}. Use Start/Stop Recording above to save an experimental recording.`;
+            }
+        });
     }
     if (ui.labRandomSetButton) {
         ui.labRandomSetButton.addEventListener("click", toggleRandomSet);
@@ -1058,8 +1182,8 @@ if (window.thuna) {
     } else {
         labSetStatus("Live recording session unavailable: secure preload API not found.");
         ["labStartButton", "labStopButton", "labSaveButton", "labCancelButton",
-            "labRefreshButton", "labAnalyseButton", "labClassifyButton",
-            "labValidateButton", "labRandomSetButton"].forEach((key) => {
+            "labRefreshButton", "labAnalyseButton", "profileAnalyseButton",
+            "labClassifyButton", "labValidateButton", "labRandomSetButton"].forEach((key) => {
             if (ui[key]) ui[key].disabled = true;
         });
     }

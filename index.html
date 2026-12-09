@@ -432,13 +432,13 @@
                             </svg>
                         </div>
 
-                        <h3>I NEED WASHROOM</h3>
+                        <h3>I WANT TO GO TO THE WASHROOM</h3>
 
                         <p>One complete circular wrist movement.</p>
 
                         <div class="gesture-message-chip">
                             <span>Communication message</span>
-                            <strong>I NEED WASHROOM</strong>
+                            <strong>I WANT TO GO TO THE WASHROOM</strong>
                         </div>
                     </article>
 
@@ -548,8 +548,9 @@
                             Capture complete sensor time-series from the connected
                             ESP32 wristband. Every session keeps its timestamps and
                             is saved to the local gesture dataset for YES, NO, FOOD,
-                            WASHROOM, HELP and UNCLEAR tuning. FOOD trials also store
-                            the detected circle direction and circle count.
+                            I WANT TO GO TO THE WASHROOM, HELP and UNCLEAR tuning.
+                            FOOD trials also store the detected circle direction and
+                            circle count.
                         </p>
 
                         <div class="live-sensor-grid" aria-live="off">
@@ -585,7 +586,7 @@
                                 <option value="YES">YES</option>
                                 <option value="NO">NO</option>
                                 <option value="FOOD">FOOD</option>
-                                <option value="WASHROOM">WASHROOM</option>
+                                <option value="WASHROOM">I WANT TO GO TO THE WASHROOM</option>
                                 <option value="HELP">HELP</option>
                                 <option value="UNCLEAR">UNCLEAR</option>
                             </select>
@@ -635,6 +636,22 @@
                             </span>
                         </div>
 
+                        <hr class="lab-sep" aria-hidden="true">
+                        <p class="section-label" style="margin-bottom:6px;">EXPERIMENTAL PLANE COMPARISON (read-only)</p>
+                        <p class="form-hint" style="margin-top:0;">
+                            Record labelled movement types below (stored locally; production classifier unchanged). After recording, use “Analyse experimental planes” to compare roll/pitch, pitch/yaw, gy/gz, gx/gz, gx/gy via PCA + phase winding + quality checks.
+                        </p>
+                        <div class="lab-row">
+                            <label for="expMovementType">Movement type</label>
+                            <select id="expMovementType">
+                                <option value="wrist_cone">Wrist cone circles</option>
+                                <option value="horizontal">Horizontal circles</option>
+                                <option value="vertical_plane">Vertical-plane circles</option>
+                                <option value="still_baseline">Still-hand baseline</option>
+                            </select>
+                        </div>
+                        <p class="form-hint" id="expStatus">Set the movement type, then use Start/Stop Recording above (the label becomes an experimental label automatically).</p>
+
                         <p class="form-hint" id="labStatus">
                             Connect the wristband to start recording live data.
                         </p>
@@ -646,11 +663,17 @@
                             <button type="button" class="action-button small" id="labAnalyseButton">
                                 Analyse patterns
                             </button>
+                            <button type="button" class="action-button small" id="profileAnalyseButton">
+                                Check reference profiles
+                            </button>
                             <button type="button" class="action-button small" id="labClassifyButton">
                                 Check classifier
                             </button>
                             <button type="button" class="action-button small" id="labValidateButton">
                                 Check validation model
+                            </button>
+                            <button type="button" class="action-button small" id="expAnalyseButton">
+                                Analyse experimental planes
                             </button>
                         </div>
 
@@ -659,7 +682,7 @@
                         <label for="labRecordingList">Saved recordings (select none to use all)</label>
                         <select id="labRecordingList" class="lab-recording-list" multiple size="5"></select>
 
-                        <pre class="lab-report" id="labReport">No analysis has been run yet.</pre>
+                        <div class="lab-report" id="labReport" aria-live="polite">No analysis has been run yet.</div>
 
                     </div>
 
@@ -722,6 +745,9 @@
     <script src="recognition/classifier.js"></script>
     <script src="recognition/gestureStorage.js"></script>
     <script src="recognition/gestureAnalysis.js"></script>
+    <script src="recognition/gestureCharts.js"></script>
+    <script src="recognition/gestureProfiles.js"></script>
+    <script src="recognition/experimentalPlaneComparison.js"></script>
     <script src="recognition/validationModel.js"></script>
     <script src="script.js"></script>
 </body>

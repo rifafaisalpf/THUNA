@@ -145,6 +145,35 @@ function testClassifierAgainstRecordings(recordings) {
     console.log(analysis.formatClassifierResults(rows));
 }
 
+function testLabelCoverage(recordings) {
+    const sample = recordings.find((recording) => recording.label === 'YES');
+    assert.ok(sample, 'a base recording is required for the label-coverage check');
+    const metrics = analysis.analyseRecording(sample);
+
+    // The analysis summary used to hard-code YES/NO/FOOD/UNCLEAR and silently
+    // drop every other label. WASHROOM, HELP and any future label must be
+    // counted and printed.
+    const entries = [
+        { name: 'WASHROOM_synthetic.json', label: 'WASHROOM', metrics },
+        { name: 'HELP_synthetic.json', label: 'HELP', metrics },
+        { name: 'CUSTOM_synthetic.json', label: 'CUSTOM', metrics }
+    ];
+    const summary = analysis.summariseRecordings(entries);
+
+    entries.forEach((entry) => {
+        assert.equal(summary.groups[entry.label].count, 1,
+            `${entry.label} should be summarised instead of filtered out`);
+    });
+
+    const text = analysis.formatSummary(summary);
+    assert.ok(text.includes('I WANT TO GO TO THE WASHROOM (1 recording)'),
+        'the WASHROOM display name should appear in the summary');
+    assert.ok(text.includes('HELP (1 recording)'),
+        'HELP should appear in the summary');
+    assert.ok(text.includes('CUSTOM (1 recording)'),
+        'dynamically added labels should appear in the summary');
+}
+
 function testAnalysis(recordings) {
     const entries = recordings.map((recording) => ({
         name: recording.name,
@@ -207,6 +236,7 @@ function main() {
 
     testStorageRoundTrip(recordings[0]);
     testUniqueFilename();
+    testLabelCoverage(recordings);
     testAnalysis(recordings);
     testClassifierAgainstRecordings(recordings);
     console.log('');

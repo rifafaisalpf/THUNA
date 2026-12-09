@@ -1048,7 +1048,7 @@ footer {
 
 .lab-report {
     width: 100%;
-    max-height: 320px;
+    max-height: 520px;
     overflow: auto;
     margin: 0;
     padding: 12px;
@@ -1061,6 +1061,52 @@ footer {
     line-height: 1.5;
     white-space: pre-wrap;
 }
+.lab-report .exp-analysis-cards { display: flex; flex-direction: column; gap: 14px; font-family: var(--font-body, sans-serif); font-size: 12px; white-space: normal; }
+.lab-report .exp-card { border: 1px solid var(--color-border); border-radius: 10px; padding: 12px; background: #fff; }
+.lab-report .exp-card-head { margin-bottom: 6px; }
+.lab-report .exp-type { color: var(--color-muted); font-size: 11px; margin-left: 6px; }
+.lab-report .exp-metrics { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 11px; color: var(--color-text); margin-bottom: 8px; }
+.lab-report .exp-graph-row { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 8px; }
+.lab-report .exp-graph-title { font-size: 11px; font-weight: 600; color: #334155; margin-bottom: 4px; }
+.lab-report .exp-svg { max-width: 100%; height: auto; display: block; }
+.lab-report .exp-graph-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.lab-report .exp-phase-block { border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px; background: #fff; }
+.lab-report .exp-phase-metrics { font-size: 10px; color: #475569; margin-top: 4px; line-height: 1.4; }
+.lab-report .exp-noise { font-size: 11px; color: #64748b; margin-top: 6px; }
+
+/* Data-driven gesture analysis / reference-profile report */
+.lab-report .gp-report { display: flex; flex-direction: column; gap: 14px; font-family: var(--font-body, sans-serif); font-size: 12px; white-space: normal; }
+.lab-report .gp-header { border: 1px solid var(--color-border); border-radius: 10px; padding: 10px 12px; background: #f8fafc; }
+.lab-report .gp-header-eval { background: #eff6ff; }
+.lab-report .gp-meta { color: #64748b; font-size: 11px; line-height: 1.5; }
+.lab-report .gp-note { color: #64748b; font-size: 11px; margin: 4px 0 0; }
+.lab-report .gp-card { border: 1px solid var(--color-border); border-radius: 10px; padding: 12px; background: #fff; }
+.lab-report .gp-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.lab-report .gp-card-head h4 { margin: 0; font-size: 14px; }
+.lab-report .gp-badge { background: #1d4ed8; color: #fff; border-radius: 999px; padding: 1px 9px; font-size: 10px; font-weight: 600; }
+.lab-report .gp-sub { margin: 12px 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .02em; color: #334155; text-transform: uppercase; }
+.lab-report .gp-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.lab-report .gp-table th, .lab-report .gp-table td { border: 1px solid #e2e8f0; padding: 3px 6px; text-align: right; }
+.lab-report .gp-table th { background: #f1f5f9; text-align: center; font-weight: 600; color: #475569; }
+.lab-report .gp-table td:first-child, .lab-report .gp-table th:first-child { text-align: left; }
+.lab-report .gp-table-compact { max-width: 520px; }
+.lab-report .gp-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+.lab-report .gp-charts { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.lab-report .gc-svg { max-width: 100%; height: auto; display: block; }
+.lab-report .gc-empty { font-size: 11px; color: #94a3b8; }
+.lab-report .gp-recordings { display: flex; flex-direction: column; gap: 8px; }
+.lab-report .gp-rec { border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 8px; background: #fbfdff; }
+.lab-report .gp-rec > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: 11px; }
+.lab-report .gp-rec-name { font-weight: 700; color: #0f172a; }
+.lab-report .gp-rec-summary { color: #475569; }
+.lab-report .gp-rec-body { margin-top: 8px; }
+.lab-report .gp-matrix { border-collapse: collapse; font-size: 10px; }
+.lab-report .gp-matrix th, .lab-report .gp-matrix td { border: 1px solid #e2e8f0; padding: 2px 5px; text-align: center; }
+.lab-report .gp-matrix th { background: #f1f5f9; color: #475569; }
+.lab-report .gp-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 6px 0 0; padding: 0; font-size: 10px; color: #475569; }
+.lab-report .gp-list { margin: 6px 0 0; padding-left: 18px; font-size: 11px; color: #475569; }
+.lab-report .gp-confusion td { font-size: 11px; }
+
 
 .lab-random-row {
     align-items: center;
