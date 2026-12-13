@@ -56,9 +56,9 @@
             centre: { roll: 0, pitch: 0 },
             ranges: { roll: 0, pitch: 0 },
             maxRange: 0,
-            minRadiusDeg: cfg.FOOD_MIN_RADIUS_DEG,
-            maxStepDeg: cfg.FOOD_MAX_PHASE_STEP_DEG,
-            turnClosureDeg: cfg.FOOD_TURN_CLOSURE_TOLERANCE_DEG,
+            minRadiusDeg: cfg.CIRCLE_MIN_RADIUS_DEG,
+            maxStepDeg: cfg.CIRCLE_MAX_PHASE_STEP_DEG,
+            turnClosureDeg: cfg.CIRCLE_TURN_CLOSURE_TOLERANCE_DEG,
             netTurns: 0,
             spanTurns: 0,
             absoluteTurns: 0,
@@ -85,15 +85,13 @@
     /**
      * Analyse a roll/pitch trajectory as circular wrist movements.
      *
-     * FOOD requires exactly two completed revolutions in the same direction.
-     * Direction consistency is checked per completed revolution, not from the
-     * overall net winding, so one clockwise plus one anticlockwise circle is
-     * rejected even though the net rotation may be near zero.
+     * WASHROOM requires exactly one completed revolution. Direction is still
+     * reported for diagnostics, but a single completed loop is unambiguous.
      *
      * The geometry thresholds below are sampling/geometry rules only. They are
-     * not derived from the old FOOD recording set.
+     * not derived from any old circular-recording set.
      */
-    function analyseFoodCircles(rollValues, pitchValues, timestamps, options) {
+    function analyseCircleTurns(rollValues, pitchValues, timestamps, options) {
         const cfg = Object.assign({}, DEFAULT_CONFIG, options || {});
         const rollsInput = Array.isArray(rollValues) ? rollValues : [];
         const pitchesInput = Array.isArray(pitchValues) ? pitchValues : [];
@@ -112,13 +110,13 @@
         if (maxRange <= 0) return emptyResult('no roll/pitch movement', cfg);
 
         const minRadius = Math.max(
-            cfg.FOOD_MIN_RADIUS_DEG || 2,
-            (cfg.FOOD_RADIUS_FRACTION || 0.05) * maxRange
+            cfg.CIRCLE_MIN_RADIUS_DEG || 2,
+            (cfg.CIRCLE_RADIUS_FRACTION || 0.05) * maxRange
         );
-        const maxStep = cfg.FOOD_MAX_PHASE_STEP_DEG || 150;
-        const reverseTolerance = cfg.FOOD_REVERSAL_TOLERANCE_DEG || 45;
-        const turnClosure = cfg.FOOD_TURN_CLOSURE_TOLERANCE_DEG || 20;
-        const maxGapMs = cfg.FOOD_MAX_PHASE_GAP_MS || 250;
+        const maxStep = cfg.CIRCLE_MAX_PHASE_STEP_DEG || 150;
+        const reverseTolerance = cfg.CIRCLE_REVERSAL_TOLERANCE_DEG || 45;
+        const turnClosure = cfg.CIRCLE_TURN_CLOSURE_TOLERANCE_DEG || 20;
+        const maxGapMs = cfg.CIRCLE_MAX_PHASE_GAP_MS || 250;
 
         function timeAt(index) {
             const value = times[index];
@@ -290,7 +288,7 @@
 
     return {
         DEFAULT_CONFIG,
-        analyseFoodCircles,
+        analyseCircleTurns,
         median
     };
 }));

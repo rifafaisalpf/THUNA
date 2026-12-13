@@ -64,6 +64,54 @@
         return primary > 0 ? secondary / primary : Infinity;
     }
 
+    function clampUnit(value) {
+        if (!Number.isFinite(value)) return 0;
+        if (value < 0) return 0;
+        if (value > 1) return 1;
+        return value;
+    }
+
+    /** 1 inside [min, max], falling linearly to 0 across `soft` outside it. */
+    function bandScore(value, min, max, soft) {
+        if (!Number.isFinite(value)) return 0;
+        if (value >= min && value <= max) return 1;
+        const span = Math.max(Number(soft) || 0, 1e-6);
+        return clampUnit(value < min ? 1 - (min - value) / span : 1 - (value - max) / span);
+    }
+
+    /**
+     * Pattern confidence in [0, 1] for the validation model. Each feature is
+     * scored by how comfortably it sits inside its configured band, then the
+     * factors are averaged equally. It is a whole-pattern score, not a single
+     * threshold, so a recording near the edge of two bands still scores well.
+     */
+    function linearConfidence(conf, metrics) {
+        const axis = conf.axis;
+        const range = Number(metrics.ranges[axis]) || 0;
+        const cycles = Number(metrics.cycles[axis]) || 0;
+        const cross = crossAxisRatio(metrics, axis);
+        const dominance = cross > 0 ? 1 / cross : Infinity;
+        const rhythm = Number(metrics.speed.rhythmRatio) || 0;
+
+        const factors = {
+            range: bandScore(range, conf.rangeDeg.min, conf.rangeDeg.max,
+                Math.max(conf.rangeDeg.max - conf.rangeDeg.min, 1) * 0.5),
+            cycles: bandScore(cycles, conf.cycles.min, conf.cycles.max, 1.0),
+            coupling: clampUnit((1 - cross) / Math.max(1 - conf.maxCrossAxisRatio, 1e-6)),
+            dominance: clampUnit(0.5 + (dominance - conf.minDominance) * 0.5),
+            rhythm: clampUnit((conf.maxRhythmRatio - rhythm) / Math.max(conf.maxRhythmRatio, 1e-6))
+        };
+
+        if (conf.cycleSec) {
+            factors.cycleSec = bandScore(Number(metrics.speed.cycleSec) || 0,
+                conf.cycleSec.min, conf.cycleSec.max, 0.25);
+        }
+
+        const keys = Object.keys(factors);
+        const score = keys.reduce((sum, key) => sum + factors[key], 0) / keys.length;
+        return { score: clampUnit(score), factors };
+    }
+
     function createValidationModel(customThresholds) {
         const cfg = mergeConfig(BASE_CONFIG, customThresholds);
 
@@ -76,84 +124,41 @@
                 reason: options.reason || null,
                 debug: options.debug || options.reason || '',
                 model: cfg.VERSION || 'validation-model',
+                confidence: typeof options.confidence === 'number' ? options.confidence : 0,
                 metrics: options.metrics || null,
-                diagnostics: { checks: options.checks || [] },
+                diagnostics: {
+                    checks: options.checks || [],
+                    confidence: options.confidenceFactors || null
+                },
                 timestamp: Date.now()
             };
         }
 
-        function accepted(label, metrics, checks, detail) {
+        function accepted(label, metrics, checks, detail, confidence) {
             return makeResult({
                 recognized: true,
                 gesture: label,
                 message: MESSAGES[label] || label,
                 reason: null,
                 debug: detail,
+                confidence: confidence.score,
+                confidenceFactors: confidence.factors,
                 metrics,
                 checks
             });
         }
 
-        function rejected(reason, metrics, checks) {
+        function rejected(reason, metrics, checks, confidence) {
             return makeResult({
                 recognized: false,
                 gesture: null,
                 message: null,
                 reason,
+                confidence: confidence ? confidence.score : 0,
+                confidenceFactors: confidence ? confidence.factors : null,
                 metrics,
                 checks
             });
-        }
-
-        function isCircularCandidate(metrics) {
-            const c = metrics.circle;
-            const candidate = cfg.FOOD.candidate || {};
-            return c.roundness >= (candidate.minRoundness || 0.45) &&
-                c.absoluteTurns >= (candidate.minAbsoluteTurns || 0.80) &&
-                c.quadrantsVisited >= (candidate.minQuadrants || 3) &&
-                c.phaseCoverage >= (candidate.minPhaseCoverage || 0.60);
-        }
-
-        function isCircularLike(metrics) {
-            const c = metrics.circle;
-            const candidate = cfg.FOOD.candidate || {};
-            return c.roundness >= (candidate.minRoundness || 0.45) &&
-                c.absoluteTurns >= (candidate.minAbsoluteTurns || 0.8);
-        }
-
-        function classifyFood(metrics, checks) {
-            const food = cfg.FOOD;
-            const c = metrics.circle;
-            const completedTurns = c.completedTurns;
-            const combinedRange = Math.max(metrics.ranges.roll, metrics.ranges.pitch);
-
-            function check(name, pass, detail) {
-                const entry = { name, pass: Boolean(pass), detail };
-                checks.push(entry);
-                return Boolean(pass);
-            }
-
-            check('food roll/pitch range', combinedRange >= food.minCombinedRangeDeg,
-                `max(R,P) ${fmt(combinedRange)}°, need ${fmt(food.minCombinedRangeDeg)}°`);
-            check('food roundness', c.roundness >= food.minRoundness,
-                `roundness ${fmt(c.roundness, 2)}, need ${fmt(food.minRoundness, 2)}`);
-            check('food completed turns', between(completedTurns, food.turns),
-                `turns ${fmt(completedTurns, 2)}, allowed ${fmt(food.turns.min, 2)}–${fmt(food.turns.max, 2)}`);
-            check('food consistent direction',
-                food.requireConsistentDirection === false || c.directionConsistent,
-                `directions [${c.turnDirections.join(',') || '-'}], ${c.direction}`);
-            check('food no extra arc', c.residualTurns <= (food.maxResidualTurns || 0.25),
-                `residual ${fmt(c.residualTurns, 2)} turns, max ${fmt(food.maxResidualTurns || 0.25, 2)}`);
-            check('food radius consistency', c.radiusCv <= food.maxRadiusCv,
-                `radius CV ${fmt(c.radiusCv, 2)}, max ${fmt(food.maxRadiusCv, 2)}`);
-            check('food smooth winding', c.smoothness >= food.minSmoothness,
-                `smoothness ${fmt(c.smoothness, 2)}, need ${fmt(food.minSmoothness, 2)}`);
-            check('food quadrant coverage', c.quadrantsVisited >= food.minQuadrants,
-                `${c.quadrantsVisited} quadrants, need ${food.minQuadrants}`);
-            check('food phase coverage', c.phaseCoverage >= food.minPhaseCoverage,
-                `phase coverage ${fmt(c.phaseCoverage, 2)}, need ${fmt(food.minPhaseCoverage, 2)}`);
-
-            return checks.every((entry) => entry.pass);
         }
 
         function classifyLinear(label, metrics, checks) {
@@ -183,8 +188,17 @@
             check(`${label.toLowerCase()} rhythm`, rhythm <= conf.maxRhythmRatio,
                 `rhythm ${fmt(rhythm, 2)}, max ${fmt(conf.maxRhythmRatio, 2)}`);
 
+            // FOOD additionally has to be fast enough; YES/NO do not define a
+            // cycle-duration band, so this guard only runs when configured.
+            if (conf.cycleSec) {
+                const cycleSec = Number(metrics.speed.cycleSec) || 0;
+                check(`${label.toLowerCase()} cycle duration`, between(cycleSec, conf.cycleSec),
+                    `${fmt(cycleSec, 2)} s/cycle, allowed ${fmt(conf.cycleSec.min, 2)}–${fmt(conf.cycleSec.max, 2)}`);
+            }
+
             const detail = `${axis}=${fmt(range)}° cycles=${fmt(cycles, 2)} cross=${fmt(cross, 2)}`;
-            return checks.every((entry) => entry.pass) ? detail : null;
+            if (!checks.every((entry) => entry.pass)) return null;
+            return { detail, confidence: linearConfidence(conf, metrics) };
         }
 
         function classifyRecording(recording) {
@@ -196,52 +210,37 @@
             }
 
             const checks = [];
-            const candidate = isCircularCandidate(metrics);
-            const circularLike = isCircularLike(metrics);
 
-            let circularFailure = null;
-            if (cfg.FOOD_FIRST && candidate) {
-                const foodChecks = [];
-                if (classifyFood(metrics, foodChecks)) {
-                    const detail = `turns=${fmt(metrics.circle.completedTurns, 2)} ` +
-                        `dir=${metrics.circle.direction} ` +
-                        `round=${fmt(metrics.circle.roundness, 2)} smooth=${fmt(metrics.circle.smoothness, 2)}`;
-                    checks.push.apply(checks, foodChecks);
-                    return accepted('FOOD', metrics, checks, detail);
-                }
-                checks.push.apply(checks, foodChecks);
-                circularFailure = `ambiguous circular movement: ${firstFailure(foodChecks)}`;
-                if (metrics.circle.completedTurns >= 2 && !metrics.circle.directionConsistent) {
-                    return rejected(circularFailure, metrics, checks);
-                }
-            }
-
+            // FOOD is evaluated first so a fast 2-4 cycle up/down movement is
+            // not silently forced into YES. The FOOD band is faster than YES,
+            // so this ordering only decides which explanation is reported.
             let linearFailure = null;
-            for (let i = 0; i < 2; i++) {
-                const label = i === 0 ? 'YES' : 'NO';
+            let best = null;
+            const order = ['FOOD', 'YES', 'NO'];
+            for (let i = 0; i < order.length; i++) {
+                const label = order[i];
                 const branchChecks = [];
-                const detail = classifyLinear(label, metrics, branchChecks);
+                const match = classifyLinear(label, metrics, branchChecks);
                 checks.push.apply(checks, branchChecks);
-                if (detail) {
-                    return accepted(label, metrics, checks, detail);
+                if (match) {
+                    if (!best || match.confidence.score > best.confidence.score) {
+                        best = { label, match };
+                    }
                 }
                 if (!linearFailure) linearFailure = firstFailure(branchChecks);
             }
 
-            if (candidate || circularLike) {
-                return rejected(circularFailure ||
-                    'ambiguous circular movement: no FOOD or linear gesture matched', metrics, checks);
+            if (best) {
+                return accepted(best.label, metrics, checks, best.match.detail, best.match.confidence);
             }
 
-            return rejected(linearFailure || 'movement not clear', metrics, checks);
+            return rejected(linearFailure || 'ambiguous movement: no gesture matched', metrics, checks);
         }
 
         return {
             MESSAGES,
             thresholds: cfg,
-            classifyRecording,
-            isCircularCandidate,
-            isCircularLike
+            classifyRecording
         };
     }
 
@@ -290,8 +289,12 @@
             if (ok) correct += 1;
 
             const actual = entry.recognized ? (entry.gesture || 'UNKNOWN') : 'rejected';
+            const confidence = entry.result && typeof entry.result.confidence === 'number'
+                ? entry.result.confidence
+                : (typeof entry.confidence === 'number' ? entry.confidence : null);
             lines.push(`${ok ? 'PASS' : 'FAIL'}  ${String(entry.file || '').padEnd(42)} ` +
                 `label=${String(entry.label).padEnd(8)} result=${String(actual).padEnd(8)} ` +
+                (confidence === null ? '' : `confidence=${confidence.toFixed(2)} `) +
                 `${entry.reason || entry.debug || ''}`);
         });
 

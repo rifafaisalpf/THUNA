@@ -34,6 +34,66 @@
         return Math.max(absoluteFloor, (cfg.RELATIVE_SWING_RATIO || 0) * range);
     }
 
+    function clampUnit(value) {
+        if (!Number.isFinite(value)) return 0;
+        if (value < 0) return 0;
+        if (value > 1) return 1;
+        return value;
+    }
+
+    /** 1 inside [min, max], falling linearly to 0 across `soft` outside it. */
+    function bandScore(value, min, max, soft) {
+        if (!Number.isFinite(value)) return 0;
+        if (value >= min && value <= max) return 1;
+        const span = Math.max(Number(soft) || 0, 1e-6);
+        return clampUnit(value < min ? 1 - (min - value) / span : 1 - (value - max) / span);
+    }
+
+    /**
+     * Combined FOOD pattern confidence in [0, 1].
+     *
+     * No single feature decides the result: a movement can be slightly short,
+     * slightly long, a little fast or a little weak and still score well if the
+     * rest of the pattern is sound. The count band is the strongest factor but
+     * only contributes 30% of the score.
+     */
+    function foodPatternConfidence(metrics, cfg) {
+        const weights = cfg.FOOD_CONFIDENCE_WEIGHTS || {};
+        const rhythmFloor = 1.6;
+        const rhythmCeiling = cfg.FOOD_RHYTHM_RATIO || 4.0;
+        const sweetMinMs = cfg.FOOD_DURATION_SWEET_MIN_MS || 1000;
+        const sweetMaxMs = cfg.FOOD_DURATION_SWEET_MAX_MS || 3600;
+        const amplitudeSweet = cfg.FOOD_AMPLITUDE_SWEET_DEG || 22;
+        const dominanceFloor = cfg.FOOD_PITCH_DOMINANCE_RATIO || 1.10;
+
+        const factors = {
+            count: bandScore(metrics.cycles,
+                cfg.FOOD_CENTRAL_MIN_CYCLES || 2.5,
+                cfg.FOOD_CENTRAL_MAX_CYCLES || 3.5,
+                1.0),
+            frequency: bandScore(metrics.cycleSec,
+                cfg.FOOD_CYCLE_SEC_SWEET_MIN || 0.40,
+                cfg.FOOD_CYCLE_SEC_SWEET_MAX || 0.80,
+                0.35),
+            rhythm: metrics.rhythmRatio > 0
+                ? clampUnit((rhythmCeiling - metrics.rhythmRatio) /
+                    Math.max(rhythmCeiling - rhythmFloor, 1e-6))
+                : 1,
+            consistency: clampUnit((metrics.consistencyRatio - 0.10) / 0.50),
+            dominance: clampUnit(0.35 + (metrics.pitchDominance - dominanceFloor) * 0.65),
+            duration: bandScore(metrics.durationMs, sweetMinMs, sweetMaxMs, 1200),
+            amplitude: clampUnit((metrics.rangeDeg - (cfg.FOOD_MIN_RANGE_DEG || 8)) /
+                Math.max(amplitudeSweet - (cfg.FOOD_MIN_RANGE_DEG || 8), 1e-6))
+        };
+
+        let score = 0;
+        Object.keys(factors).forEach((key) => {
+            score += factors[key] * (Number(weights[key]) || 0);
+        });
+
+        return { score: clampUnit(score), factors };
+    }
+
     function rangeOf(values, a, b) {
         let lo = values[a];
         let hi = values[a];
@@ -49,7 +109,14 @@
      * consistency and rhythm evenness, and estimate cycle duration.
      */
     function analyseSwings(values, timestamps, a, b, S, cfg) {
-        const result = { n: 0, consistent: true, rhythmOk: true, cycleSec: 0 };
+        const result = {
+            n: 0,
+            consistent: true,
+            rhythmOk: true,
+            cycleSec: 0,
+            consistencyRatio: 1,
+            rhythmRatio: 0
+        };
         const mags = [];
         const extIdx = [];
 
@@ -120,6 +187,7 @@
                 if (mags[i] < mn) mn = mags[i];
                 if (mags[i] > mx) mx = mags[i];
             }
+            result.consistencyRatio = mx > 0 ? mn / mx : 0;
             result.consistent = mn >= (cfg.SWING_CONSISTENCY || 0) * mx;
         }
 
@@ -137,6 +205,7 @@
                 if (d < mnI) mnI = d;
                 if (d > mxI) mxI = d;
             }
+            result.rhythmRatio = (mnI > 0 && Number.isFinite(mxI)) ? mxI / mnI : 0;
             result.rhythmOk = mnI > 0 && mxI <= (cfg.RHYTHM_RATIO || 0) * mnI;
 
             const spanSec = hasTimestamps
@@ -362,7 +431,7 @@
 
             // Shared circular analysis: count completed revolutions per
             // direction instead of relying on the overall net winding.
-            const foodCircle = circleModule.analyseFoodCircles(
+            const circleInfo = circleModule.analyseCircleTurns(
                 sR.slice(a, b + 1),
                 sP.slice(a, b + 1),
                 sT.slice(a, b + 1),
@@ -372,17 +441,44 @@
             const ud = analyseSwings(sP, sT, a, b, pitchSwing, cfg);
             const lr = analyseSwings(sY, sT, a, b, yawSwing, cfg);
 
+            // FOOD gets its own peak detector and its own rhythm/consistency
+            // limits. It deliberately does not reuse the YES conditions.
+            const foodSwing = swingThreshold(rangeP, cfg.FOOD_MIN_SWING_DEG, {
+                RELATIVE_SWING_RATIO: cfg.FOOD_SWING_RATIO
+            });
+            const foodCfg = Object.assign({}, cfg, {
+                SWING_CONSISTENCY: cfg.FOOD_SWING_CONSISTENCY,
+                RHYTHM_RATIO: cfg.FOOD_RHYTHM_RATIO
+            });
+            const foodSwings = analyseSwings(sP, sT, a, b, foodSwing, foodCfg);
+            // The swing detector counts the initial movement out of rest as an
+            // extra half-swing, so (swings - 1) / 2 is the number of complete
+            // up/down cycles for a movement that starts and ends still.
+            const foodCycles = foodSwings.n > 0 ? (foodSwings.n - 1) / 2 : 0;
+            const foodDurationMs = activeSec * 1000;
+            const pitchDominance = rangeP / Math.max(rangeY, rangeR, 0.1);
+            const foodPattern = foodPatternConfidence({
+                cycles: foodCycles,
+                cycleSec: foodSwings.cycleSec,
+                rhythmRatio: foodSwings.rhythmRatio,
+                consistencyRatio: foodSwings.consistencyRatio,
+                pitchDominance,
+                durationMs: foodDurationMs,
+                rangeDeg: rangeP
+            }, cfg);
+
             const udCycles = ud.n / 2;
             const lrCycles = lr.n / 2;
 
-            const pitchDominance = rangeP / Math.max(rangeY, rangeR, 0.1);
             const yawDominance = rangeY / Math.max(rangeP, rangeR, 0.1);
 
             const dbg =
-                `completed turns ${foodCircle.completedTurns} [${foodCircle.turnDirections.join(',') || '-'}] ` +
-                `net ${foodCircle.netTurns.toFixed(2)} abs ${foodCircle.absoluteTurns.toFixed(2)} ` +
-                `residual ${foodCircle.residualTurns.toFixed(2)} | ` +
+                `completed turns ${circleInfo.completedTurns} [${circleInfo.turnDirections.join(',') || '-'}] ` +
+                `net ${circleInfo.netTurns.toFixed(2)} abs ${circleInfo.absoluteTurns.toFixed(2)} ` +
+                `residual ${circleInfo.residualTurns.toFixed(2)} | ` +
                 `pitch ${ud.n} swings/${udCycles.toFixed(1)} cycles | ` +
+                `food ${foodSwings.n} swings/${foodCycles.toFixed(1)} cycles ` +
+                `(${foodSwings.cycleSec.toFixed(2)} s/cycle) | ` +
                 `yaw ${lr.n} swings/${lrCycles.toFixed(1)} cycles | ` +
                 `range R${rangeR.toFixed(0)} P${rangeP.toFixed(0)} Y${rangeY.toFixed(0)} | ` +
                 `dominance P${pitchDominance.toFixed(2)} Y${yawDominance.toFixed(2)} | ${activeSec.toFixed(1)}s`;
@@ -397,60 +493,51 @@
             }
 
             // A circular-looking trajectory is evaluated as a wrist circle
-            // before YES/NO. FOOD and WASHROOM share the same roll/pitch
-            // geometry and turn-speed guards; only the required number of
-            // completed revolutions differs (FOOD = 2, WASHROOM = 1). FOOD is
-            // checked first so its exactly-two rule is never weakened.
-            const circularCandidate = foodCircle.valid &&
-                foodCircle.ranges.roll >= cfg.FOOD_MIN_AXIS_RANGE_DEG &&
-                foodCircle.ranges.pitch >= cfg.FOOD_MIN_AXIS_RANGE_DEG &&
-                foodCircle.roundness >= cfg.FOOD_MIN_ROUNDNESS &&
-                foodCircle.quadrantsVisited >= cfg.FOOD_MIN_QUADRANTS &&
-                foodCircle.phaseCoverage >= cfg.FOOD_MIN_PHASE_COVERAGE &&
-                foodCircle.absoluteTurns >= cfg.FOOD_CANDIDATE_MIN_ABS_TURNS;
+            // before YES/NO. WASHROOM requires exactly one completed roll/pitch
+            // revolution; direction is reported for diagnostics only.
+            const circularCandidate = circleInfo.valid &&
+                circleInfo.ranges.roll >= cfg.CIRCLE_MIN_AXIS_RANGE_DEG &&
+                circleInfo.ranges.pitch >= cfg.CIRCLE_MIN_AXIS_RANGE_DEG &&
+                circleInfo.roundness >= cfg.CIRCLE_MIN_ROUNDNESS &&
+                circleInfo.quadrantsVisited >= cfg.CIRCLE_MIN_QUADRANTS &&
+                circleInfo.phaseCoverage >= cfg.CIRCLE_MIN_PHASE_COVERAGE &&
+                circleInfo.absoluteTurns >= cfg.CIRCLE_CANDIDATE_MIN_ABS_TURNS;
 
-            function evaluateCircleGesture(requiredTurns, name) {
+            function evaluateWashroomCircle() {
                 branchChecks = [];
-                const durations = foodCircle.turnDurationsSec;
-                const speedsOk = durations.length === requiredTurns &&
+                const durations = circleInfo.turnDurationsSec;
+                const speedsOk = durations.length === cfg.WASHROOM_REQUIRED_TURNS &&
                     durations.every((seconds) =>
-                        seconds >= cfg.FOOD_TURN_SEC_MIN && seconds <= cfg.FOOD_TURN_SEC_MAX);
+                        seconds >= cfg.CIRCLE_TURN_SEC_MIN && seconds <= cfg.CIRCLE_TURN_SEC_MAX);
 
-                check(`${name} two-axis range`,
-                    foodCircle.ranges.roll >= cfg.FOOD_MIN_AXIS_RANGE_DEG &&
-                    foodCircle.ranges.pitch >= cfg.FOOD_MIN_AXIS_RANGE_DEG,
-                    `R${foodCircle.ranges.roll.toFixed(0)}° P${foodCircle.ranges.pitch.toFixed(0)}°, ` +
-                    `need ${cfg.FOOD_MIN_AXIS_RANGE_DEG}° each`);
-                check(`${name} round enough`, foodCircle.roundness >= cfg.FOOD_MIN_ROUNDNESS,
-                    `roundness ${foodCircle.roundness.toFixed(2)}, need ${cfg.FOOD_MIN_ROUNDNESS}`);
-                check(`${name} radius even`, foodCircle.radiusCv <= cfg.FOOD_MAX_RADIUS_CV,
-                    `radius CV ${foodCircle.radiusCv.toFixed(2)}, max ${cfg.FOOD_MAX_RADIUS_CV}`);
-                check(`${name} phase coverage`, foodCircle.phaseCoverage >= cfg.FOOD_MIN_PHASE_COVERAGE,
-                    `coverage ${foodCircle.phaseCoverage.toFixed(2)}, need ${cfg.FOOD_MIN_PHASE_COVERAGE}`);
-                check(`${name} quadrant coverage`, foodCircle.quadrantsVisited >= cfg.FOOD_MIN_QUADRANTS,
-                    `${foodCircle.quadrantsVisited} quadrants, need ${cfg.FOOD_MIN_QUADRANTS}`);
-                check(`${name} exactly ${requiredTurns} complete circle${requiredTurns === 1 ? '' : 's'}`,
-                    foodCircle.completedTurns === requiredTurns,
-                    `${foodCircle.completedTurns} completed, need ${requiredTurns}`);
-                check(`${name} consistent direction`, foodCircle.directionConsistent,
-                    `directions [${foodCircle.turnDirections.join(',') || '-'}], ${foodCircle.direction}`);
-                check(`${name} no extra arc`,
-                    foodCircle.residualTurns <= cfg.FOOD_MAX_PARTIAL_TURN,
-                    `residual ${foodCircle.residualTurns.toFixed(2)} turns, max ${cfg.FOOD_MAX_PARTIAL_TURN}`);
-                check(`${name} turn speed`, speedsOk,
+                check('washroom two-axis range',
+                    circleInfo.ranges.roll >= cfg.CIRCLE_MIN_AXIS_RANGE_DEG &&
+                    circleInfo.ranges.pitch >= cfg.CIRCLE_MIN_AXIS_RANGE_DEG,
+                    `R${circleInfo.ranges.roll.toFixed(0)}° P${circleInfo.ranges.pitch.toFixed(0)}°, ` +
+                    `need ${cfg.CIRCLE_MIN_AXIS_RANGE_DEG}° each`);
+                check('washroom round enough', circleInfo.roundness >= cfg.CIRCLE_MIN_ROUNDNESS,
+                    `roundness ${circleInfo.roundness.toFixed(2)}, need ${cfg.CIRCLE_MIN_ROUNDNESS}`);
+                check('washroom radius even', circleInfo.radiusCv <= cfg.CIRCLE_MAX_RADIUS_CV,
+                    `radius CV ${circleInfo.radiusCv.toFixed(2)}, max ${cfg.CIRCLE_MAX_RADIUS_CV}`);
+                check('washroom phase coverage', circleInfo.phaseCoverage >= cfg.CIRCLE_MIN_PHASE_COVERAGE,
+                    `coverage ${circleInfo.phaseCoverage.toFixed(2)}, need ${cfg.CIRCLE_MIN_PHASE_COVERAGE}`);
+                check('washroom quadrant coverage', circleInfo.quadrantsVisited >= cfg.CIRCLE_MIN_QUADRANTS,
+                    `${circleInfo.quadrantsVisited} quadrants, need ${cfg.CIRCLE_MIN_QUADRANTS}`);
+                check(`washroom exactly ${cfg.WASHROOM_REQUIRED_TURNS} complete circle`,
+                    circleInfo.completedTurns === cfg.WASHROOM_REQUIRED_TURNS,
+                    `${circleInfo.completedTurns} completed, need ${cfg.WASHROOM_REQUIRED_TURNS}`);
+                check('washroom no extra arc',
+                    circleInfo.residualTurns <= cfg.CIRCLE_MAX_PARTIAL_TURN,
+                    `residual ${circleInfo.residualTurns.toFixed(2)} turns, max ${cfg.CIRCLE_MAX_PARTIAL_TURN}`);
+                check('washroom turn speed', speedsOk,
                     `turn times [${durations.map((value) => value.toFixed(2)).join(',') || '-'}]s, ` +
-                    `allowed ${cfg.FOOD_TURN_SEC_MIN}-${cfg.FOOD_TURN_SEC_MAX}s`);
+                    `allowed ${cfg.CIRCLE_TURN_SEC_MIN}-${cfg.CIRCLE_TURN_SEC_MAX}s`);
 
                 return branchChecks.every((item) => item.pass);
             }
 
             if (circularCandidate) {
-                if (evaluateCircleGesture(cfg.FOOD_REQUIRED_TURNS, 'food')) {
-                    gesture = 'FOOD';
-                    message = MESSAGES.FOOD;
-                } else if (foodCircle.completedTurns === cfg.WASHROOM_REQUIRED_TURNS &&
-                    foodCircle.directionConsistent &&
-                    evaluateCircleGesture(cfg.WASHROOM_REQUIRED_TURNS, 'washroom')) {
+                if (evaluateWashroomCircle()) {
                     gesture = 'WASHROOM';
                     message = MESSAGES.WASHROOM;
                 } else {
@@ -466,7 +553,7 @@
 
             if (!message) {
                 const tapCandidate = tapInfo.valid &&
-                    foodCircle.completedTurns <= (cfg.HELP_MAX_COMPLETED_TURNS || 0) &&
+                    circleInfo.completedTurns <= (cfg.HELP_MAX_COMPLETED_TURNS || 0) &&
                     big <= (cfg.HELP_MAX_ORIENTATION_RANGE_DEG || 35);
 
                 if (tapCandidate) {
@@ -483,8 +570,8 @@
                         big <= cfg.HELP_MAX_ORIENTATION_RANGE_DEG,
                         `orientation range ${big.toFixed(1)}°, max ${cfg.HELP_MAX_ORIENTATION_RANGE_DEG}°`);
                     check('help not a circle',
-                        foodCircle.completedTurns <= cfg.HELP_MAX_COMPLETED_TURNS,
-                        `${foodCircle.completedTurns} complete turns, max ${cfg.HELP_MAX_COMPLETED_TURNS}`);
+                        circleInfo.completedTurns <= cfg.HELP_MAX_COMPLETED_TURNS,
+                        `${circleInfo.completedTurns} complete turns, max ${cfg.HELP_MAX_COMPLETED_TURNS}`);
 
                     if (branchChecks.every((item) => item.pass)) {
                         gesture = 'HELP';
@@ -493,7 +580,59 @@
                 }
             }
 
-            if (!message) {
+            // FOOD is a repeated up-and-down movement whose cycle count
+            // naturally varies between people and attempts. A pitch-dominant,
+            // reasonably fast oscillation inside the allowed 2-4 cycle band is
+            // scored as a whole pattern rather than judged on an exact count.
+            // Slow oscillations fall through to YES; fast but incomplete,
+            // irregular or noisy movements are rejected.
+            const foodFastEnough = foodSwings.cycleSec >= cfg.FOOD_CYCLE_SEC_MIN &&
+                foodSwings.cycleSec <= cfg.FOOD_CYCLE_SEC_MAX;
+            const foodCandidate = rangeP >= cfg.FOOD_MIN_RANGE_DEG &&
+                pitchDominance >= cfg.FOOD_PITCH_DOMINANCE_RATIO &&
+                foodCycles >= cfg.FOOD_MIN_CYCLES &&
+                foodCycles <= cfg.FOOD_MAX_CYCLES &&
+                foodFastEnough;
+            const foodConfidence = foodPattern;
+
+            if (!message && foodCandidate) {
+                branchChecks = [];
+                check('food 2-4 up/down movements',
+                    foodCycles >= cfg.FOOD_MIN_CYCLES && foodCycles <= cfg.FOOD_MAX_CYCLES,
+                    `${foodCycles.toFixed(1)} cycles, allowed ${cfg.FOOD_MIN_CYCLES}-${cfg.FOOD_MAX_CYCLES}, ` +
+                    `target ${cfg.FOOD_CENTRAL_MIN_CYCLES}-${cfg.FOOD_CENTRAL_MAX_CYCLES}`);
+                check('food vertical range', rangeP >= cfg.FOOD_MIN_RANGE_DEG,
+                    `pitch range ${rangeP.toFixed(1)}°, need ${cfg.FOOD_MIN_RANGE_DEG}°`);
+                check('food vertical dominance', pitchDominance >= cfg.FOOD_PITCH_DOMINANCE_RATIO,
+                    `pitch ${pitchDominance.toFixed(2)}x next axis, need ${cfg.FOOD_PITCH_DOMINANCE_RATIO}x`);
+                check('food consistent amplitude', foodSwings.consistent,
+                    `middle swing ratio ${foodSwings.consistencyRatio.toFixed(2)}, ` +
+                    `need ${cfg.FOOD_SWING_CONSISTENCY}`);
+                check('food steady rhythm', foodSwings.rhythmOk,
+                    `peak gap ratio ${foodSwings.rhythmRatio.toFixed(2)}, max ${cfg.FOOD_RHYTHM_RATIO}`);
+                check('food frequency',
+                    foodSwings.cycleSec >= cfg.FOOD_CYCLE_SEC_MIN &&
+                    foodSwings.cycleSec <= cfg.FOOD_CYCLE_SEC_MAX,
+                    `${foodSwings.cycleSec.toFixed(2)} s/cycle, allowed ` +
+                    `${cfg.FOOD_CYCLE_SEC_MIN}-${cfg.FOOD_CYCLE_SEC_MAX}`);
+                check('food duration',
+                    foodDurationMs >= cfg.FOOD_MIN_DURATION_MS &&
+                    foodDurationMs <= cfg.FOOD_MAX_DURATION_MS,
+                    `${foodDurationMs.toFixed(0)} ms, allowed ` +
+                    `${cfg.FOOD_MIN_DURATION_MS}-${cfg.FOOD_MAX_DURATION_MS} ms`);
+                check('food pattern confidence',
+                    foodConfidence.score >= cfg.FOOD_MIN_CONFIDENCE,
+                    `score ${foodConfidence.score.toFixed(2)}, need ${cfg.FOOD_MIN_CONFIDENCE}`);
+
+                if (branchChecks.every((item) => item.pass)) {
+                    gesture = 'FOOD';
+                    message = MESSAGES.FOOD;
+                } else {
+                    why = firstFailure();
+                }
+            }
+
+            if (!message && !foodCandidate) {
                 // YES: predominantly vertical, natural axis coupling allowed.
                 if (big >= cfg.MIN_RANGE_DEG) {
                     branchChecks = [];
@@ -558,15 +697,25 @@
                 reason: message !== null ? null : firstFailure(),
                 debug: dbg,
                 metrics: {
+                    circle: {
+                        completedTurns: circleInfo.completedTurns,
+                        turnDirections: circleInfo.turnDirections.slice(),
+                        direction: circleInfo.direction,
+                        directionConsistent: circleInfo.directionConsistent,
+                        netTurns: circleInfo.netTurns,
+                        absoluteTurns: circleInfo.absoluteTurns,
+                        residualTurns: circleInfo.residualTurns,
+                        turnDurationsSec: circleInfo.turnDurationsSec.slice()
+                    },
                     food: {
-                        completedTurns: foodCircle.completedTurns,
-                        turnDirections: foodCircle.turnDirections.slice(),
-                        direction: foodCircle.direction,
-                        directionConsistent: foodCircle.directionConsistent,
-                        netTurns: foodCircle.netTurns,
-                        absoluteTurns: foodCircle.absoluteTurns,
-                        residualTurns: foodCircle.residualTurns,
-                        turnDurationsSec: foodCircle.turnDurationsSec.slice()
+                        swings: foodSwings.n,
+                        cycles: foodCycles,
+                        cycleSec: foodSwings.cycleSec,
+                        consistent: foodSwings.consistent,
+                        rhythmOk: foodSwings.rhythmOk,
+                        pitchDominance,
+                        confidence: foodConfidence.score,
+                        confidenceFactors: foodConfidence.factors
                     },
                     udSwings: ud.n,
                     lrSwings: lr.n,
@@ -594,15 +743,16 @@
                     cycles: {
                         yes: udCycles,
                         no: lrCycles,
-                        food: foodCircle.completedTurns,
-                        washroom: foodCircle.completedTurns === 1 ? 1 : 0,
+                        food: foodCycles,
+                        washroom: circleInfo.completedTurns === 1 ? 1 : 0,
                         help: tapInfo.count
                     },
-                    swingThresholds: { pitch: pitchSwing, yaw: yawSwing },
-                    consistent: { yes: ud.consistent, no: lr.consistent },
-                    rhythmOk: { yes: ud.rhythmOk, no: lr.rhythmOk },
-                    cycleSec: { yes: ud.cycleSec, no: lr.cycleSec },
-                    food: foodCircle,
+                    swingThresholds: { pitch: pitchSwing, yaw: yawSwing, food: foodSwing },
+                    consistent: { yes: ud.consistent, no: lr.consistent, food: foodSwings.consistent },
+                    rhythmOk: { yes: ud.rhythmOk, no: lr.rhythmOk, food: foodSwings.rhythmOk },
+                    cycleSec: { yes: ud.cycleSec, no: lr.cycleSec, food: foodSwings.cycleSec },
+                    confidence: { food: foodConfidence.score, factors: foodConfidence.factors },
+                    circle: circleInfo,
                     help: tapInfo,
                     checks
                 },

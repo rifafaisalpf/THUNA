@@ -28,7 +28,9 @@ function makeRecording(label, directory, format, attempt) {
 
     const rawSamples = sim.generateSequenceSamples(label, {
         preStillMs: 1000,
-        activeMs: label === 'FOOD' ? 2353 : (label === 'UNCLEAR' ? 1500 : 2000 + attempt * 120),
+        activeMs: label === 'FOOD'
+            ? simulator.FOOD_ACTIVE_MS
+            : (label === 'UNCLEAR' ? 1500 : 2000 + attempt * 120),
         postStillMs: 2500,
         startTimestamp: 2000
     });
@@ -150,7 +152,7 @@ function testLabelCoverage(recordings) {
     assert.ok(sample, 'a base recording is required for the label-coverage check');
     const metrics = analysis.analyseRecording(sample);
 
-    // The analysis summary used to hard-code YES/NO/FOOD/UNCLEAR and silently
+    // The analysis summary used to hard-code a fixed label set and silently
     // drop every other label. WASHROOM, HELP and any future label must be
     // counted and printed.
     const entries = [

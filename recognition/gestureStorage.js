@@ -41,7 +41,7 @@
 
     const META_FIELDS = [
         'label', 'source', 'endpoint', 'startedAt', 'durationMs',
-        'foodDirection', 'foodCircleCount', 'experimentalType'
+        'experimentalType'
     ];
     const SAMPLE_FIELDS = [
         'timestamp', 'elapsedMs',
@@ -99,11 +99,6 @@
         const meta = metadata || {};
         const measuredDuration = list[list.length - 1].timestamp - list[0].timestamp;
         const durationMs = Math.max(0, toNumber(meta.durationMs, measuredDuration));
-        const foodCircleCount = Math.max(0, Math.round(toNumber(meta.foodCircleCount, 0)));
-        const rawDirection = String(meta.foodDirection || 'none').toLowerCase();
-        const foodDirection = ['clockwise', 'anticlockwise'].indexOf(rawDirection) !== -1
-            ? rawDirection
-            : 'none';
         const experimentalTypeRaw = String(meta.experimentalType || meta.experimental_type || '').trim().toLowerCase();
         const allowedExpTypes = ['wrist_cone', 'horizontal', 'vertical_plane', 'still_baseline'];
         const experimentalType = allowedExpTypes.indexOf(experimentalTypeRaw) !== -1 ? experimentalTypeRaw : undefined;
@@ -119,11 +114,6 @@
             endpoint: String(meta.endpoint || ''),
             startedAt: String(meta.startedAt || new Date().toISOString()),
             durationMs,
-            // Optional FOOD trial metadata. Older recordings simply report
-            // "none"/0; the fields are additive and do not change the schema
-            // of the timestamped sample rows.
-            foodDirection,
-            foodCircleCount,
             sampleCount: list.length,
             samples: list
         };
@@ -221,8 +211,6 @@
             endpoint: first.endpoint,
             startedAt: first.startedAt,
             durationMs: first.durationMs,
-            foodDirection: first.foodDirection,
-            foodCircleCount: toNumber(first.foodCircleCount, 0),
             experimentalType: first.experimentalType || first.experimental_type,
             samples: rows.map((row) => {
                 const sample = {};

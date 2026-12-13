@@ -275,10 +275,10 @@
         out.planes.push(analysePlane(gx, gy, 'gx', 'gy'));
 
         // Also include the production-style roll/pitch circle detector result (read-only)
-        if (circleModule && typeof circleModule.analyseFoodCircles === 'function') {
+        if (circleModule && typeof circleModule.analyseCircleTurns === 'function') {
             try {
                 var times = samples.map(function (x) { return toNum(x.timestamp, 0); });
-                out.rollPitchCircle = circleModule.analyseFoodCircles(roll, pitch, times);
+                out.rollPitchCircle = circleModule.analyseCircleTurns(roll, pitch, times);
             } catch (e) {
                 out.rollPitchCircle = { error: String(e && e.message ? e.message : e) };
             }
@@ -554,7 +554,7 @@
         lines.push('');
         lines.push('Interpretation notes:');
         lines.push('- A good circular plane typically shows |netTurns| near expected revolutions (e.g. 2 for two circles), smoothness close to 1, phase entropy high (evenly distributed around the circle), and PCA elongation not near 0.');
-        lines.push('- Roll/Pitch is the current production FOOD detector plane; compare against gy/gz and others to see which plane is most consistent for your performed movement types.');
+        lines.push('- Roll/Pitch is the current production WASHROOM circle detector plane; compare against gy/gz and others to see which plane is most consistent for your performed movement types.');
         return lines.join('\n');
     }
 

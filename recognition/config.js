@@ -49,29 +49,77 @@
             YAW_SWING_DEG: 12,
             LR_MIN_RANGE: 15,
 
-            // FOOD — exactly two complete circles in the same direction.
-            // Geometry/sampling rules only; not derived from old FOOD recordings.
-            FOOD_MIN_AXIS_RANGE_DEG: 18,        // Both roll and pitch must move
-            FOOD_MIN_ROUNDNESS: 0.35,           // Circle must use both axes
-            FOOD_MIN_RADIUS_DEG: 2,             // Absolute radius noise floor
-            FOOD_RADIUS_FRACTION: 0.05,         // Radius gate relative to loop size
-            FOOD_MAX_RADIUS_CV: 0.45,           // Loose geometry guard
-            FOOD_MAX_PHASE_STEP_DEG: 180,       // Sampling discontinuity guard
-            FOOD_REVERSAL_TOLERANCE_DEG: 45,    // Allow small corrections, not a reverse circle
-            FOOD_TURN_CLOSURE_TOLERANCE_DEG: 20, // Sampling/trim tolerance for a closed loop
-            FOOD_MAX_PHASE_GAP_MS: 250,         // Pause allowed between two circles
-            FOOD_MAX_PARTIAL_TURN: 0.25,        // Reject a significant third arc
-            FOOD_MIN_PHASE_COVERAGE: 0.60,      // Enough valid circle samples
-            FOOD_MIN_QUADRANTS: 3,              // Line-like motion is not a circle
-            FOOD_CANDIDATE_MIN_ABS_TURNS: 0.75, // Route circular-looking motion to FOOD checks
-            FOOD_REQUIRED_TURNS: 2,             // Exactly two completed revolutions
-            FOOD_TURN_SEC_MIN: 0.50,            // Same plausibility floor as CYCLE_SEC_MIN
-            FOOD_TURN_SEC_MAX: 3.0,             // Same plausibility ceiling as CYCLE_SEC_MAX
+            // FOOD — repeated up-and-down wrist movement (pitch axis).
+            //
+            // Natural performance varies, so the cycle count is a tolerant band
+            // rather than an exact value. The movement is recognised from the
+            // whole pattern: cycle count inside an allowed band, speed, rhythm,
+            // amplitude consistency, pitch dominance, duration, strength and a
+            // combined confidence score. A slightly low or high count is not a
+            // reason to reject on its own.
+            //
+            // FOOD and YES both move vertically. They are separated mainly by
+            // pitch dominance and speed: the real FOOD trials are pitch-dominant
+            // and faster (0.45-0.73 s/cycle), while the real YES trials are
+            // roll-dominant and slower (mostly >=1.0 s/cycle). The FOOD cycle
+            // band deliberately overlaps YES so genuine 2-cycle FOOD is not
+            // lost; the dominance and speed gates keep YES out.
+            //
+            // PROVISIONAL: derived from 23 real FOOD trials recorded 2026-12-10
+            // plus the existing YES recordings. The eight earliest FOOD trials
+            // (17:04) were inspected and rejected as references (low pitch
+            // dominance / too fast / too short); they are not used to set these
+            // values. Re-tune with more people and hardware before claiming
+            // real-world accuracy.
+            FOOD_TARGET_CYCLES: 3,              // Nominal target, not a rigid rule
+            FOOD_MIN_CYCLES: 2.0,               // Allowed lower bound (configurable)
+            FOOD_MAX_CYCLES: 4.0,               // Allowed upper bound (configurable)
+            FOOD_CENTRAL_MIN_CYCLES: 2.5,       // Full-confidence central band
+            FOOD_CENTRAL_MAX_CYCLES: 3.5,       // Full-confidence central band
+            FOOD_CYCLE_SEC_MIN: 0.35,           // Reject impossibly fast twitches
+            FOOD_CYCLE_SEC_MAX: 0.78,           // Stay faster than a slow YES nod
+            FOOD_CYCLE_SEC_SWEET_MIN: 0.40,     // Best-confidence cycle duration
+            FOOD_CYCLE_SEC_SWEET_MAX: 0.75,     // Best-confidence cycle duration
+            FOOD_MIN_RANGE_DEG: 8,              // Minimum up/down amplitude
+            FOOD_PITCH_DOMINANCE_RATIO: 0.95,   // Pitch must lead or nearly lead roll/yaw
+            FOOD_SWING_RATIO: 0.28,             // Peak gate relative to observed range
+            FOOD_MIN_SWING_DEG: 4,              // Absolute noise floor
+            FOOD_SWING_CONSISTENCY: 0.18,       // Middle swings: min >= 18% of max
+            FOOD_RHYTHM_RATIO: 4.0,             // Slowest peak gap <= 4x fastest
+            FOOD_MIN_DURATION_MS: 700,          // Enough time for at least 2 cycles
+            FOOD_MAX_DURATION_MS: 4500,         // Reject long ambiguous movement
+            FOOD_DURATION_SWEET_MIN_MS: 1000,   // Best-confidence duration band
+            FOOD_DURATION_SWEET_MAX_MS: 3600,   // Best-confidence duration band
+            FOOD_AMPLITUDE_SWEET_DEG: 22,       // Amplitude that scores full strength
+            FOOD_MIN_CONFIDENCE: 0.55,          // Accept only above this score
+            FOOD_CONFIDENCE_WEIGHTS: {
+                count: 0.30,
+                frequency: 0.20,
+                rhythm: 0.15,
+                consistency: 0.10,
+                dominance: 0.15,
+                duration: 0.05,
+                amplitude: 0.05
+            },
 
-            // WASHROOM — exactly one complete circle in one direction.
-            // It reuses the FOOD roll/pitch geometry and turn-speed guards;
-            // only the completed-turn count differs.
-            WASHROOM_REQUIRED_TURNS: 1,
+            // WASHROOM — exactly one complete roll/pitch circle in one direction.
+            // Geometry/sampling rules only; not derived from any legacy circular set.
+            CIRCLE_MIN_AXIS_RANGE_DEG: 18,      // Both roll and pitch must move
+            CIRCLE_MIN_ROUNDNESS: 0.35,         // Circle must use both axes
+            CIRCLE_MIN_RADIUS_DEG: 2,           // Absolute radius noise floor
+            CIRCLE_RADIUS_FRACTION: 0.05,       // Radius gate relative to loop size
+            CIRCLE_MAX_RADIUS_CV: 0.45,         // Loose geometry guard
+            CIRCLE_MAX_PHASE_STEP_DEG: 180,     // Sampling discontinuity guard
+            CIRCLE_REVERSAL_TOLERANCE_DEG: 45,  // Allow small corrections, not a reverse circle
+            CIRCLE_TURN_CLOSURE_TOLERANCE_DEG: 20, // Sampling/trim tolerance for a closed loop
+            CIRCLE_MAX_PHASE_GAP_MS: 250,       // Pause allowed inside the circle
+            CIRCLE_MAX_PARTIAL_TURN: 0.25,      // Reject a significant extra arc
+            CIRCLE_MIN_PHASE_COVERAGE: 0.60,    // Enough valid circle samples
+            CIRCLE_MIN_QUADRANTS: 3,            // Line-like motion is not a circle
+            CIRCLE_CANDIDATE_MIN_ABS_TURNS: 0.75, // Route circular-looking motion to circle checks
+            CIRCLE_TURN_SEC_MIN: 0.50,          // Same plausibility floor as CYCLE_SEC_MIN
+            CIRCLE_TURN_SEC_MAX: 3.0,           // Same plausibility ceiling as CYCLE_SEC_MAX
+            WASHROOM_REQUIRED_TURNS: 1,         // Exactly one completed revolution
 
             // HELP — two distinct gentle taps. A tap is a short burst of raw
             // gyro activity separated from the next burst by a quiet gap.
@@ -123,7 +171,8 @@
             CIRCLE_MAX_STEP_DEG: 150,
             GESTURE_CYCLE_AXIS: {
                 YES: 'roll',
-                NO: 'yaw'
+                NO: 'yaw',
+                FOOD: 'pitch'
             },
             INTENTIONAL_MARGIN: 0.80,   // p10 * 0.8 / p90 / 0.8 -> broad range
             UNCLEAR_GUARD: 1.15,        // Reserved until real UNCLEAR recordings exist
@@ -137,11 +186,10 @@
         // Candidate recognition ranges for the validation stage only.
         // These are NOT loaded by recognition/classifier.js.
         validation: {
-            VERSION: 'candidate-v1',
+            VERSION: 'candidate-v3',
             STILL_DPS: 18,
             MIN_ACTIVE_SAMPLES: 12,
             PEAK_RATIO: 0.25,
-            FOOD_FIRST: true,
 
             YES: {
                 axis: 'roll',
@@ -161,23 +209,18 @@
                 maxRhythmRatio: 7.0
             },
 
+            // Informational candidate model. The cycle band is wider than the
+            // production classifier because this model counts cycles as
+            // swings / 2 (no start-at-rest correction), which reads about half
+            // a cycle high. It still demonstrates the tolerant 2-4 cycle range.
             FOOD: {
-                axes: ['roll', 'pitch'],
-                minCombinedRangeDeg: 25,
-                turns: { min: 2, max: 2 },
-                requireConsistentDirection: true,
-                maxResidualTurns: 0.25,
-                minRoundness: 0.35,
-                maxRadiusCv: 0.45,
-                minSmoothness: 0.85,
-                minQuadrants: 3,
-                minPhaseCoverage: 0.60,
-                candidate: {
-                    minRoundness: 0.50,
-                    minAbsoluteTurns: 0.60,
-                    minQuadrants: 3,
-                    minPhaseCoverage: 0.40
-                }
+                axis: 'pitch',
+                rangeDeg: { min: 8, max: 120 },
+                cycles: { min: 1.5, max: 4.5 },
+                cycleSec: { min: 0.35, max: 0.78 },
+                maxCrossAxisRatio: 1.05,
+                minDominance: 0.95,
+                maxRhythmRatio: 4.0
             },
 
             UNCLEAR: {

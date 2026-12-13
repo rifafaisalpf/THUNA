@@ -352,54 +352,59 @@ log('');
 // ---------------------------------------------------------------------------
 
 log('YES -> FOOD CONFUSION');
-log('---------------------');
-const yesFood = rows.filter((row) =>
-    row.expected === 'YES' && row.result.recognized && row.result.label === 'FOOD');
-
-if (!yesFood.length) {
-    log('No YES->FOOD accepted misclassification in this split.');
+log('----------------------');
+if (!prepared.profiles.FOOD) {
+    log('No FOOD reference profile: the dataset has no real FOOD recordings yet.');
+    log('FOOD thresholds remain provisional until physical recordings are collected.');
 } else {
-    yesFood.forEach((row) => {
-        log('Recording: ' + row.name);
-        const yes = featureSummary(row.feature, prepared.profiles.YES);
-        const food = featureSummary(row.feature, prepared.profiles.FOOD);
-        log('  Score YES=' + fmt(yes.score, 3) + '  FOOD=' + fmt(food.score, 3) +
-            '  margin=' + fmt(food.score - yes.score, 3));
-        log('  DTW avg  YES=' + fmt(yes.dtwAvg, 3) + '  FOOD=' + fmt(food.dtwAvg, 3) +
-            '   featureZ YES=' + fmt(yes.featureZ, 3) + '  FOOD=' + fmt(food.featureZ, 3));
-        log('  Channel     dtwYES   dtwFOOD   delta       weighted YES   weighted FOOD');
-        CHANNELS.forEach((channel) => {
-            log('  ' + pad(channel, 11) + padLeft(fmt(yes.dtw[channel], 3), 9) +
-                padLeft(fmt(food.dtw[channel], 3), 10) +
-                padLeft(fmt(food.dtw[channel] - yes.dtw[channel], 3), 8) +
-                padLeft(fmt(yes.contributions[channel], 3), 15) +
-                padLeft(fmt(food.contributions[channel], 3), 15));
-        });
+    log('FOOD reference profile built from the real 2026-12-10 trials; thresholds are still');
+    log('provisional until more people and hardware trials are collected.');
+    const yesFood = rows.filter((row) =>
+        row.expected === 'YES' && row.result.recognized && row.result.label === 'FOOD');
 
-        log('  Feature z against YES and FOOD (0 = matches reference, 3 = maximum penalty):');
-        const yesZ = featureZ(row.feature, prepared.profiles.YES);
-        const foodZ = featureZ(row.feature, prepared.profiles.FOOD);
-        const byName = {};
-        foodZ.forEach((item) => { byName[item.name] = item; });
-        yesZ.forEach((item) => {
-            const other = byName[item.name];
-            log('    ' + pad(item.name, 14) +
-                ' value=' + padLeft(fmt(item.value, 2), 8) +
-                ' YES ref=' + padLeft(fmt(item.ref, 2), 8) + ' z=' + padLeft(fmt(item.z, 2), 5) +
-                ' FOOD ref=' + padLeft(fmt(other ? other.ref : 0, 2), 8) + ' z=' + padLeft(fmt(other ? other.z : 0, 2), 5));
-        });
-    });
-}
+    if (!yesFood.length) {
+        log('No YES->FOOD accepted misclassification in this split.');
+    } else {
+        yesFood.forEach((row) => {
+            log('Recording: ' + row.name);
+            const yes = featureSummary(row.feature, prepared.profiles.YES);
+            const food = featureSummary(row.feature, prepared.profiles.FOOD);
+            log('  Score YES=' + fmt(yes.score, 3) + '  FOOD=' + fmt(food.score, 3) +
+                '  margin=' + fmt(food.score - yes.score, 3));
+            log('  DTW avg  YES=' + fmt(yes.dtwAvg, 3) + '  FOOD=' + fmt(food.dtwAvg, 3) +
+                '   featureZ YES=' + fmt(yes.featureZ, 3) + '  FOOD=' + fmt(food.featureZ, 3));
+            log('  Channel     dtwYES   dtwFOOD  delta       weighted YES   weighted FOOD');
+            CHANNELS.forEach((channel) => {
+                log('  ' + pad(channel, 11) + padLeft(fmt(yes.dtw[channel], 3), 9) +
+                    padLeft(fmt(food.dtw[channel], 3), 10) +
+                    padLeft(fmt(food.dtw[channel] - yes.dtw[channel], 3), 8) +
+                    padLeft(fmt(yes.contributions[channel], 3), 15) +
+                    padLeft(fmt(food.contributions[channel], 3), 15));
+            });
 
-log('');
-log('YES vs FOOD REFERENCE TEMPLATES (64-point normalised shape)');
-log('----------------------------------------------------------');
-if (prepared.profiles.YES && prepared.profiles.FOOD) {
+            log('  Feature z against YES and FOOD (0 = matches reference, 3 = maximum penalty):');
+            const yesZ = featureZ(row.feature, prepared.profiles.YES);
+            const foodZ = featureZ(row.feature, prepared.profiles.FOOD);
+            const byName = {};
+            foodZ.forEach((item) => { byName[item.name] = item; });
+            yesZ.forEach((item) => {
+                const other = byName[item.name];
+                log('    ' + pad(item.name, 14) +
+                    ' value=' + padLeft(fmt(item.value, 2), 8) +
+                    ' YES ref=' + padLeft(fmt(item.ref, 2), 8) + ' z=' + padLeft(fmt(item.z, 2), 5) +
+                    ' FOOD ref=' + padLeft(fmt(other ? other.ref : 0, 2), 8) + ' z=' + padLeft(fmt(other ? other.z : 0, 2), 5));
+            });
+        });
+    }
+
+    log('');
+    log('YES vs FOOD REFERENCE TEMPLATES (64-point normalised shape)');
+    log('-----------------------------------------------------------');
     const yesProfile = prepared.profiles.YES;
     const foodProfile = prepared.profiles.FOOD;
-    log(pad('Channel', 12) + padLeft('dtw(Y,F)', 10) + padLeft('corr', 7) +
-        padLeft('mean|d|', 9) + padLeft('YES mean', 10) + padLeft('FOOD mean', 10) +
-        padLeft('YES std', 9) + padLeft('FOOD std', 9));
+    log(pad('Channel', 12) + padLeft('dtw(Y,S)', 10) + padLeft('corr', 7) +
+        padLeft('mean|d|', 9) + padLeft('YES mean', 10) + padLeft('FOOD mean', 11) +
+        padLeft('YES std', 9) + padLeft('FOOD std', 11));
     CHANNELS.forEach((channel) => {
         const a = yesProfile.template[channel];
         const b = foodProfile.template[channel];
@@ -408,15 +413,15 @@ if (prepared.profiles.YES && prepared.profiles.FOOD) {
             padLeft(fmt(correlation(a, b), 2), 7) +
             padLeft(fmt(meanAbsDiff(a, b), 3), 9) +
             padLeft(fmt(mean(a), 2), 10) +
-            padLeft(fmt(mean(b), 2), 10) +
+            padLeft(fmt(mean(b), 2), 11) +
             padLeft(fmt(std(a), 2), 9) +
-            padLeft(fmt(std(b), 2), 9));
+            padLeft(fmt(std(b), 2), 11));
     });
 
     log('');
     log('Raw reading/range separation between YES and FOOD (training split):');
     log(pad('Feature', 16) + padLeft('YES mean', 10) + padLeft('YES std', 9) +
-        padLeft('FOOD mean', 11) + padLeft('FOOD std', 9) + padLeft('|d|', 8));
+        padLeft('FOOD mean', 12) + padLeft('FOOD std', 10) + padLeft('|d|', 8));
     const pairs = [
         ['range.roll', () => yesProfile.rangeFeatures.roll, () => foodProfile.rangeFeatures.roll],
         ['range.pitch', () => yesProfile.rangeFeatures.pitch, () => foodProfile.rangeFeatures.pitch],
@@ -436,7 +441,7 @@ if (prepared.profiles.YES && prepared.profiles.FOOD) {
         const b = getFood();
         const pooled = Math.sqrt((a.std * a.std + b.std * b.std) / 2) || 1e-9;
         log(pad(name, 16) + padLeft(fmt(a.mean, 2), 10) + padLeft(fmt(a.std, 2), 9) +
-            padLeft(fmt(b.mean, 2), 11) + padLeft(fmt(b.std, 2), 9) +
+            padLeft(fmt(b.mean, 2), 12) + padLeft(fmt(b.std, 2), 10) +
             padLeft(fmt(Math.abs(a.mean - b.mean) / pooled, 2), 8));
     });
 }
@@ -816,12 +821,12 @@ log('Priority gaps:');
 log('  - NO has only 3 recordings total (1 validation). It cannot support a stable profile.');
 log('  - HELP has 6 recordings (2 validation); its tap timing/amplitude variability is');
 log('    underrepresented.');
-log('  - WASHROOM has 10 recordings (3 validation) and is the class most often rejected');
-log('    or confused with FOOD.');
+log('  - WASHROOM has 10 recordings and is the class most often rejected.');
 log('  - There are 0 real UNCLEAR recordings, so rejection/unknown behaviour is not');
 log('    calibrated against genuine non-gestures.');
-log('  - FOOD has 18 recordings, but many are concentrated in a single recording session;');
-log('    add different speeds, directions and hand orientations rather than more repeats.');
+log('  - FOOD now has real recordings from 2026-12-10, but they come from one');
+log('    session and one person. The FOOD thresholds are still provisional and need');
+log('    more people and hardware trials before real-world accuracy is claimed.');
 log('');
 
 // ---------------------------------------------------------------------------
@@ -834,10 +839,10 @@ log('--------------');
 log('Held-out accuracy: ' + validationCorrect + '/' + validationTotal +
     ' (' + pct(validationTotal ? validationCorrect / validationTotal : 0) + '), 95% Wilson interval ' +
     pct(lower) + '-' + pct(upper) + '.');
-log('This interval is wide because the validation set is small (14 recordings). The split is');
+log('This interval is wide because the validation set is small (' + validationTotal + ' recordings). The split is');
 log('disjoint, and no threshold was tuned on it for this report. Any model change must be');
 log('re-evaluated on recordings that were not used to design or tune it; otherwise the same');
-log('14 samples are being reused and the score will look better than it generalises.');
+log('samples are being reused and the score will look better than it generalises.');
 log('');
 
 const signatureAfter = directorySignature();

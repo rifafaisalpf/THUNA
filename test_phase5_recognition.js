@@ -88,18 +88,22 @@ function testContinuousMovementCannotRestart() {
 }
 
 function testSimulatedClassification() {
-    for (const [profile, message] of [
-        ['YES', 'YES'],
-        ['NO', 'NO'],
-        ['FOOD', 'I NEED FOOD'],
-        ['FOOD_CLOCKWISE', 'I NEED FOOD'],
-        ['FOOD_ANTICLOCKWISE', 'I NEED FOOD']
+    for (const [profile, gesture, message] of [
+        ['YES', 'YES', 'YES'],
+        ['NO', 'NO', 'NO'],
+        ['FOOD', 'FOOD', 'I NEED FOOD']
     ]) {
         const results = runSimulatedGesture(profile);
         assert.equal(results.length, 1, `${profile} should produce one recording`);
-        assert.equal(results[0].recognized, true, `${profile} should be recognized`);
+        assert.equal(results[0].recognized, true, `${profile} should be recognized: ${results[0].reason}`);
+        assert.equal(results[0].gesture, gesture, `${profile} should classify as ${gesture}`);
         assert.equal(results[0].message, message, `${profile} should preserve its exact output`);
     }
+
+    assert.equal(Object.values(simulator.GESTURE_PROFILES).indexOf('SHAKE'), -1,
+        'SHAKE must not be a user-facing simulator profile');
+    assert.equal(Object.values(simulator.GESTURE_PROFILES).indexOf('FOOD') !== -1, true,
+        'FOOD must be a simulator profile');
 
     const unclearResults = runSimulatedGesture('UNCLEAR');
     assert.equal(unclearResults.length, 1, 'unclear movement should produce one recording');

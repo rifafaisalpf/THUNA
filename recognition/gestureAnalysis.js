@@ -256,7 +256,7 @@
      * rounded net phase winding.
      */
     function analyseCircle(rollValues, pitchValues, timestamps) {
-        return circleModule.analyseFoodCircles(rollValues, pitchValues, timestamps);
+        return circleModule.analyseCircleTurns(rollValues, pitchValues, timestamps);
     }
 
     /** Analyse one saved recording without changing recognition behaviour. */
@@ -368,7 +368,7 @@
         // WASHROOM, HELP and UNCLEAR are recorded/analysed but have no
         // candidate validation range in config.js.
         if (!source || !(source.axis || source.axes || source.rangeDeg ||
-            source.cycles || source.turns || source.FOOD)) {
+            source.cycles || source.turns)) {
             return { available: false, reason: 'no validation proposal configured' };
         }
         return {
@@ -381,7 +381,7 @@
             turns: source.turns || null,
             maxCrossAxisRatio: source.maxCrossAxisRatio || null,
             minDominance: source.minDominance || null,
-            minRoundness: source.FOOD ? source.FOOD.minRoundness : source.minRoundness || null,
+            minRoundness: source.minRoundness || null,
             maxRadiusCv: source.maxRadiusCv || null,
             minSmoothness: source.minSmoothness || null
         };
@@ -638,9 +638,12 @@
             if (ok) correct += 1;
             const outcome = ok ? 'PASS' : 'FAIL';
             const actual = entry.recognized ? (entry.gesture || 'unknown') : 'rejected';
+            const confidence = typeof entry.confidence === 'number'
+                ? `confidence=${entry.confidence.toFixed(2)} `
+                : '';
             lines.push(`${outcome.padEnd(4)} ${String(entry.file || '').padEnd(42)} ` +
                 `label=${String(entry.label).padEnd(8)} result=${String(actual).padEnd(10)} ` +
-                `${entry.reason || entry.debug || ''}`);
+                confidence + `${entry.reason || entry.debug || ''}`);
         });
 
         lines.push('');

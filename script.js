@@ -41,7 +41,7 @@ navLinks.forEach(link => {
 });
 
 // DASHBOARD CARD LINKS
-document.querySelectorAll('a[href="#profile"], a[href="#device"]').forEach(link => {
+document.querySelectorAll('a[href="#profile"], a[href="#device"], a[href="#gestures"]').forEach(link => {
 
     link.addEventListener("click", function(event) {
 
@@ -87,6 +87,10 @@ if (profileForm) {
         localStorage.setItem("thunaUser", JSON.stringify(user));
         localStorage.removeItem("careRingUser");
         displayProfile(user);
+
+        document.dispatchEvent(new CustomEvent("thuna:profile-saved", {
+            detail: user
+        }));
 
         alert("Profile saved successfully!");
     });
@@ -149,6 +153,11 @@ if (window.thuna) {
     const labApi = window.thuna && window.thuna.gestureLab;
     const experimentalComparison = window.thunaExperimentalPlaneComparison;
     const gestureProfiles = window.thunaGestureProfiles;
+    const messagesModule = window.thunaMessages;
+    const liveOutputModule = window.thunaLiveOutput;
+    const historyModule = window.thunaCommunicationHistory;
+    const speechModule = window.thunaSpeech;
+    const preferencesModule = window.thunaCommunicationPreferences;
 
     if (!receiver || !processor || !recorder || !classifier) {
         console.error("THUNA: a recognition module failed to load. Live monitoring is unavailable.");
@@ -158,11 +167,18 @@ if (window.thuna) {
     const byId = (id) => document.getElementById(id);
 
     // Internal identifiers (YES, NO, FOOD, WASHROOM, HELP, UNCLEAR) are kept
-    // in the dataset; only the text shown to the user changes.
-    const displayGestureLabel = (label) =>
-        (storage && typeof storage.displayLabel === "function"
-            ? storage.displayLabel(label)
-            : String(label || "UNCLEAR"));
+    // in the dataset; only the text shown to the user changes. The translation
+    // packs provide short gesture names as well as full communication messages.
+    const displayGestureLabel = (label) => {
+        const raw = String(label === undefined || label === null ? "" : label).trim();
+        if (messagesModule && typeof messagesModule.hasLabel === "function" &&
+            messagesModule.hasLabel(raw)) {
+            return messagesModule.getLabel(raw, preferences.language);
+        }
+        return storage && typeof storage.displayLabel === "function"
+            ? storage.displayLabel(raw)
+            : raw || "UNCLEAR";
+    };
 
     const ui = {
         overviewConnectionText: byId("overviewConnectionText"),
@@ -173,10 +189,32 @@ if (window.thuna) {
         deviceStatusDot: byId("deviceStatusDot"),
         liveStatusText: byId("liveStatusText"),
         liveStatusDot: byId("liveStatusDot"),
+        liveEmpty: byId("liveEmpty"),
         gestureDisplay: byId("gestureDisplay"),
         lastGesture: byId("lastGesture"),
         communicationText: byId("communicationText"),
         gestureDetail: byId("gestureDetail"),
+        copyMessageButton: byId("copyMessageButton"),
+        copyFeedback: byId("copyFeedback"),
+        overviewLastUpdate: byId("overviewLastUpdate"),
+        systemRecognitionText: byId("systemRecognitionText"),
+        systemRecognitionDetail: byId("systemRecognitionDetail"),
+        systemRecognitionDot: byId("systemRecognitionDot"),
+        systemSpeechText: byId("systemSpeechText"),
+        systemSpeechDetail: byId("systemSpeechDetail"),
+        systemSpeechDot: byId("systemSpeechDot"),
+        systemLanguageText: byId("systemLanguageText"),
+        systemLanguageDetail: byId("systemLanguageDetail"),
+        recentActivityList: byId("recentActivityList"),
+        recentActivityEmpty: byId("recentActivityEmpty"),
+        viewHistoryButton: byId("viewHistoryButton"),
+        quickHistoryButton: byId("quickHistoryButton"),
+        historyDialog: byId("historyDialog"),
+        historyList: byId("historyList"),
+        historyEmpty: byId("historyEmpty"),
+        historyCloseButton: byId("historyCloseButton"),
+        historyClearButton: byId("historyClearButton"),
+        historyFeedback: byId("historyFeedback"),
         esp32Ip: byId("esp32Ip"),
         connectButton: byId("connectButton"),
         disconnectButton: byId("disconnectButton"),
@@ -189,6 +227,17 @@ if (window.thuna) {
         calibrationStatus: byId("calibrationStatus"),
         speakButton: byId("speakButton"),
         voiceEnabled: byId("voiceEnabled"),
+        userLanguage: byId("userLanguage"),
+        speechEnabled: byId("speechEnabled"),
+        textEnabled: byId("textEnabled"),
+        speechRate: byId("speechRate"),
+        speechRateValue: byId("speechRateValue"),
+        voiceSelect: byId("voiceSelect"),
+        voiceStatus: byId("voiceStatus"),
+        testSpeechButton: byId("testSpeechButton"),
+        themeSelect: byId("themeSelect"),
+        languagePreview: byId("languagePreview"),
+        previewGestureLabel: byId("previewGestureLabel"),
         labGestureLabel: byId("labGestureLabel"),
         labFileFormat: byId("labFileFormat"),
         labStartButton: byId("labStartButton"),
@@ -225,17 +274,200 @@ if (window.thuna) {
     };
 
     const LANGUAGE_CODES = {
-        English: "en-US",
+        English: "en-IN",
         Malayalam: "ml-IN",
         Hindi: "hi-IN",
         Tamil: "ta-IN"
     };
 
+    const DEFAULT_PREFERENCES = {
+        language: "en",
+        theme: "light",
+        speechEnabled: true,
+        textEnabled: true,
+        rate: 0.95,
+        voiceName: ""
+    };
+
+    function getLocalStorage() {
+        try {
+            return window.localStorage;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    const preferenceStorage = getLocalStorage();
+    const preferenceStore = preferencesModule
+        ? preferencesModule.createStore(preferenceStorage)
+        : null;
+    const historyStore = historyModule
+        ? historyModule.createHistory(preferenceStorage)
+        : null;
+
+    let preferences = preferenceStore
+        ? preferenceStore.get()
+        : Object.assign({}, DEFAULT_PREFERENCES);
+
+    // First run: adopt the language already saved in the user profile without
+    // overwriting an explicit communication preference.
+    if (preferenceStore && !preferenceStore.hasStored() && ui.userLanguage && ui.userLanguage.value) {
+        preferences = preferenceStore.set({ language: ui.userLanguage.value });
+    }
+
+    function languageCode(value) {
+        if (messagesModule && typeof messagesModule.normaliseLanguage === "function") {
+            return messagesModule.normaliseLanguage(value);
+        }
+        const name = String(value || "").trim();
+        if (name === "Malayalam" || name === "ml" || name === "ml-IN") return "ml";
+        if (name === "Hindi" || name === "hi" || name === "hi-IN") return "hi";
+        if (name === "Tamil" || name === "ta" || name === "ta-IN") return "ta";
+        return "en";
+    }
+
+    function languageMeta(value) {
+        if (messagesModule && typeof messagesModule.getLanguage === "function") {
+            return messagesModule.getLanguage(languageCode(value));
+        }
+        const code = languageCode(value);
+        const names = {
+            en: { name: "English", nativeName: "English" },
+            ml: { name: "Malayalam", nativeName: "മലയാളം" },
+            hi: { name: "Hindi", nativeName: "हिन्दी" },
+            ta: { name: "Tamil", nativeName: "தமிழ்" }
+        };
+        return {
+            code,
+            name: names[code].name,
+            nativeName: names[code].nativeName,
+            bcp47: LANGUAGE_CODES[names[code].name]
+        };
+    }
+
+    function translatedMessage(gestureId) {
+        if (!messagesModule || typeof messagesModule.getMessage !== "function") return "";
+        return messagesModule.getMessage(gestureId, preferences.language);
+    }
+
+    function translatedDescription(gestureId) {
+        if (!messagesModule || typeof messagesModule.getDescription !== "function") return "";
+        return messagesModule.getDescription(gestureId, preferences.language);
+    }
+
+    function translatedStatus(key, fallback) {
+        if (!messagesModule || typeof messagesModule.getStatus !== "function") {
+            return fallback || "";
+        }
+        return messagesModule.getStatus(key, preferences.language) || fallback || "";
+    }
+
+    function uiText(key, fallback) {
+        if (messagesModule && typeof messagesModule.getUiText === "function") {
+            return messagesModule.getUiText(key, preferences.language) || fallback || key;
+        }
+        return fallback || key;
+    }
+
+    function formatText(template, values) {
+        if (!template) return "";
+        const source = values || {};
+        return String(template).replace(/\{(\w+)\}/g, (match, name) =>
+            Object.prototype.hasOwnProperty.call(source, name)
+                ? String(source[name])
+                : match
+        );
+    }
+
+    /**
+     * Translate every element that declares a data-ui key. Overview labels and
+     * status messages follow the preferred language without needing a reload.
+     */
+    function applyUiText() {
+        const meta = currentLanguageMeta();
+        document.querySelectorAll("[data-ui]").forEach((element) => {
+            const key = element.getAttribute("data-ui");
+            const value = uiText(key, element.textContent);
+            if (value) element.textContent = value;
+            element.lang = meta.bcp47;
+        });
+        if (ui.historyCloseButton) {
+            ui.historyCloseButton.setAttribute("aria-label", uiText("HISTORY_CLOSE", "Close"));
+        }
+    }
+
+    function formatTimestamp(at) {
+        const value = Number(at);
+        if (!Number.isFinite(value)) return "";
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return "";
+        const meta = currentLanguageMeta();
+        const now = new Date();
+        const sameDay = date.getFullYear() === now.getFullYear() &&
+            date.getMonth() === now.getMonth() &&
+            date.getDate() === now.getDate();
+        const time = date.toLocaleTimeString(meta.bcp47, {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false
+        });
+        if (sameDay) return time;
+        const day = date.toLocaleDateString(meta.bcp47, {
+            day: "numeric",
+            month: "short"
+        });
+        return `${day} · ${time}`;
+    }
+
+    function eventStatusKey(status) {
+        if (status === "recognized") return "HISTORY_STATUS_RECOGNISED";
+        if (status === "ignored") return "HISTORY_STATUS_IGNORED";
+        return "HISTORY_STATUS_NOT_RECOGNISED";
+    }
+
+    function eventGestureLabel(event) {
+        if (!event || event.status !== "recognized" || !event.gesture) return "—";
+        return displayGestureLabel(event.gesture);
+    }
+
+    function eventMessage(event) {
+        if (!event) return "";
+        if (event.status === "recognized") {
+            if (event.gesture && messagesModule && typeof messagesModule.hasMessage === "function" &&
+                messagesModule.hasMessage(event.gesture)) {
+                return translatedMessage(event.gesture);
+            }
+            return event.message || uiText("HISTORY_STATUS_RECOGNISED", "Recognised");
+        }
+        if (event.status === "ignored") {
+            return translatedStatus("IGNORED", uiText("HISTORY_STATUS_IGNORED", "Ignored"));
+        }
+        return translatedStatus("NOT_RECOGNISED", uiText("HISTORY_STATUS_NOT_RECOGNISED", "Not recognised"));
+    }
+
+    const speechSynthesis = ("speechSynthesis" in window) ? window.speechSynthesis : null;
+    const SpeechUtterance = (typeof window.SpeechSynthesisUtterance === "function")
+        ? window.SpeechSynthesisUtterance
+        : null;
+
+    const speechController = (speechModule && typeof speechModule.createSpeechController === "function")
+        ? speechModule.createSpeechController({
+            synthesis: speechSynthesis,
+            Utterance: SpeechUtterance
+        })
+        : null;
+
     let connectionState = receiver.getState();
     let recorderState = recorder.getState();
     let lastResult = null;
+    let lastResultAt = null;
     let lastSensorPaint = 0;
-    let voiceEnabled = ui.voiceEnabled ? ui.voiceEnabled.checked : true;
+    let lastSensorAt = 0;
+    let lastSensorStampPaint = 0;
+    let copyFeedbackTimer = null;
+    let historyFeedbackTimer = null;
+    let historyReturnFocus = null;
 
     let labRecording = null;
     let pendingLabRecording = null;
@@ -259,85 +491,247 @@ if (window.thuna) {
         }
     }
 
-    const CONNECTION_ERROR_LABELS = {
-        DEVICE_UNREACHABLE: "ESP32 not reachable",
-        HEALTH_ENDPOINT_FAILED: "Health check failed",
-        HEALTH_TIMEOUT: "Health check timed out",
-        SENSOR_ENDPOINT_FAILED: "Sensor endpoint failed",
-        SENSOR_TIMEOUT: "Sensor request timed out",
-        INVALID_SENSOR_DATA: "Invalid sensor data",
-        CONNECTION_LOST: "Connection lost",
-        INVALID_ENDPOINT: "Invalid IP address"
+    const CONNECTION_ERROR_DETAIL_KEYS = {
+        DEVICE_UNREACHABLE: "DEVICE_DETAIL_ERROR",
+        HEALTH_ENDPOINT_FAILED: "DEVICE_DETAIL_ERROR",
+        HEALTH_TIMEOUT: "DEVICE_DETAIL_ERROR",
+        SENSOR_ENDPOINT_FAILED: "DEVICE_DETAIL_ERROR_SENSOR",
+        SENSOR_TIMEOUT: "DEVICE_DETAIL_ERROR_SENSOR",
+        INVALID_SENSOR_DATA: "DEVICE_DETAIL_ERROR_DATA",
+        CONNECTION_LOST: "DEVICE_DETAIL_ERROR_LOST",
+        INVALID_ENDPOINT: "DEVICE_DETAIL_ERROR_ENDPOINT"
     };
 
     function connectionText(state) {
-        if (state.status === "connected") return "Connected";
-        if (state.status === "connecting") return "Connecting…";
-        if (state.status === "error") {
-            return CONNECTION_ERROR_LABELS[state.errorCode] || "Connection error";
-        }
-        return "Not connected";
+        if (state.status === "connected") return uiText("CONNECTED", "Connected");
+        if (state.status === "connecting") return uiText("CONNECTING", "Connecting");
+        if (state.status === "error") return uiText("CONNECTION_ERROR", "Connection error");
+        return uiText("DISCONNECTED", "Disconnected");
     }
 
     function connectionDetail(state) {
         if (state.status === "connected") {
-            return `Receiving live readings from ${endpointHost(state) || "the wristband"}.`;
+            return formatText(
+                uiText("DEVICE_DETAIL_CONNECTED", "Receiving live readings from {host}."),
+                { host: endpointHost(state) || "the wristband" }
+            );
         }
         if (state.status === "connecting") {
             if (state.phase === "health") {
-                return "Checking the ESP32 /health endpoint before polling sensor data…";
+                return uiText(
+                    "DEVICE_DETAIL_CONNECTING_HEALTH",
+                    "Checking the wristband before polling sensor data…"
+                );
             }
-            return "Waiting for the first sensor sample…";
+            return uiText("DEVICE_DETAIL_CONNECTING_SENSOR", "Waiting for the first sensor sample…");
         }
         if (state.status === "error") {
-            return state.error || "Unable to reach the wristband.";
+            const key = CONNECTION_ERROR_DETAIL_KEYS[state.errorCode] || "DEVICE_DETAIL_ERROR";
+            return uiText(key, "Could not reach the wristband. Check the IP address and network connection.");
         }
-        return "Enter the wristband IP address and connect to begin receiving data from the real ESP32 device.";
+        return uiText(
+            "DEVICE_DETAIL_DISCONNECTED",
+            "Enter the wristband IP address and connect to begin receiving data."
+        );
     }
 
     function isStreamActive() {
         return connectionState.status === "connected";
     }
 
-    function renderLive() {
-        const status = recorderState.status;
-        let text = "Awaiting input";
-        let dot = "";
-
-        const streamActive = connectionState.status === "connected";
-
+    function liveRecognitionState() {
+        if (recorderState.status === "RECORDING") {
+            return { key: "PROCESSING", dot: "recording" };
+        }
+        // The status belongs to the last recognition event, so a recognised
+        // message keeps its "Recognised" label even if the device then drops.
+        // Connection health is reported separately in System Status.
+        if (lastResult) {
+            return lastResult.recognized
+                ? { key: "RECOGNISED", dot: "connected" }
+                : { key: "NO_GESTURE", dot: "connected" };
+        }
         if (connectionState.status === "error") {
-            text = connectionText(connectionState);
-            dot = "error";
-        } else if (streamActive && status === "RECORDING") {
-            text = "Recording gesture…";
-            dot = "recording";
-        } else if (streamActive && status === "HOLD_STILL") {
-            text = "Hold still to arm";
-            dot = "connecting";
-        } else if (connectionState.status === "connected") {
-            text = status === "READY" ? "Listening for gestures" : "Sensor connected";
-            dot = "connected";
-        } else if (connectionState.status === "connecting") {
-            text = "Connecting…";
-            dot = "connecting";
+            return { key: "NO_GESTURE", dot: "error" };
+        }
+        if (connectionState.status === "connecting") {
+            return { key: "NO_GESTURE", dot: "connecting" };
+        }
+        if (connectionState.status !== "connected") {
+            return { key: "NO_GESTURE", dot: "" };
+        }
+        return { key: "LISTENING", dot: "connected" };
+    }
+
+    function renderLive() {
+        const state = liveRecognitionState();
+        const meta = currentLanguageMeta();
+        if (ui.liveStatusText) {
+            ui.liveStatusText.textContent = uiText(state.key, state.key);
+            ui.liveStatusText.lang = meta.bcp47;
+        }
+        setDot(ui.liveStatusDot, state.dot);
+    }
+
+    function systemRecognitionState() {
+        if (connectionState.status === "error") {
+            return { key: "UNAVAILABLE", detailKey: "RECOGNITION_DETAIL_UNAVAILABLE", dot: "error" };
+        }
+        if (connectionState.status === "connecting") {
+            return { key: "UNAVAILABLE", detailKey: "RECOGNITION_DETAIL_UNAVAILABLE", dot: "connecting" };
+        }
+        if (connectionState.status !== "connected") {
+            return { key: "UNAVAILABLE", detailKey: "RECOGNITION_DETAIL_UNAVAILABLE", dot: "" };
+        }
+        if (recorderState.status === "RECORDING") {
+            return { key: "PROCESSING", detailKey: "RECOGNITION_DETAIL_PROCESSING", dot: "recording" };
+        }
+        if (recorderState.status === "READY") {
+            return { key: "READY", detailKey: "RECOGNITION_DETAIL_READY", dot: "connected" };
+        }
+        return { key: "LISTENING", detailKey: "RECOGNITION_DETAIL_LISTENING", dot: "connected" };
+    }
+
+    function ttsState() {
+        const meta = currentLanguageMeta();
+
+        if (!speechController) {
+            return {
+                key: "NOT_CONFIGURED",
+                detail: uiText("TTS_DETAIL_NOT_CONFIGURED", "Speech output is not available in this environment."),
+                dot: "error"
+            };
         }
 
-        if (ui.liveStatusText) ui.liveStatusText.textContent = text;
-        setDot(ui.liveStatusDot, dot);
+        if (!preferences.speechEnabled) {
+            return {
+                key: "NOT_CONFIGURED",
+                detail: uiText("TTS_DETAIL_DISABLED", "Speech output is turned off. Text output remains available."),
+                dot: "warning"
+            };
+        }
+
+        const voices = speechController.getVoices();
+        if (voices.length === 0) {
+            return {
+                key: "VOICE_UNAVAILABLE",
+                detail: formatText(
+                    uiText(
+                        "TTS_DETAIL_VOICE_UNAVAILABLE",
+                        "No matching voice for {language}. Text output remains available."
+                    ),
+                    { language: meta.name }
+                ),
+                dot: "warning"
+            };
+        }
+
+        const matching = (speechModule && typeof speechModule.voiceMatchesLanguage === "function")
+            ? voices.filter((voice) => speechModule.voiceMatchesLanguage(voice, meta.bcp47))
+            : [];
+
+        if (matching.length === 0) {
+            return {
+                key: "VOICE_UNAVAILABLE",
+                detail: formatText(
+                    uiText(
+                        "TTS_DETAIL_VOICE_UNAVAILABLE",
+                        "No matching voice for {language}. Text output remains available."
+                    ),
+                    { language: meta.name }
+                ),
+                dot: "warning"
+            };
+        }
+
+        const selected = (speechModule && typeof speechModule.selectVoice === "function")
+            ? speechModule.selectVoice(voices, meta.bcp47, preferences.voiceName)
+            : matching[0];
+
+        return {
+            key: "AVAILABLE",
+            detail: formatText(
+                uiText("TTS_DETAIL_AVAILABLE", "Using {voice} at {rate}×."),
+                {
+                    voice: selected ? selected.name : meta.name,
+                    rate: preferences.rate.toFixed(2)
+                }
+            ),
+            dot: "connected"
+        };
+    }
+
+    function renderSystemStatus() {
+        const meta = currentLanguageMeta();
+        const write = (element, value) => {
+            if (!element) return;
+            element.textContent = value;
+            element.lang = meta.bcp47;
+        };
+
+        const deviceLabel = connectionText(connectionState);
+        write(ui.overviewConnectionText, deviceLabel);
+        write(ui.overviewConnectionDetail, connectionDetail(connectionState));
+        setDot(
+            ui.overviewStatusDot,
+            connectionState.status === "disconnected" ? "" :
+                (connectionState.status === "error" ? "error" :
+                    (connectionState.status === "connected" ? "connected" : "connecting"))
+        );
+
+        const recognition = systemRecognitionState();
+        write(ui.systemRecognitionText, uiText(recognition.key, recognition.key));
+        write(ui.systemRecognitionDetail, uiText(recognition.detailKey, ""));
+        setDot(ui.systemRecognitionDot, recognition.dot);
+
+        const speech = ttsState();
+        write(ui.systemSpeechText, uiText(speech.key, speech.key));
+        write(ui.systemSpeechDetail, speech.detail);
+        setDot(ui.systemSpeechDot, speech.dot);
+
+        const languageLabel = meta.name === meta.nativeName
+            ? meta.name
+            : `${meta.name} (${meta.nativeName})`;
+        write(ui.systemLanguageText, languageLabel);
+        write(ui.systemLanguageDetail, uiText("LANGUAGE_DETAIL", "Used for displayed and spoken messages."));
+
+        renderSensorTimestamp();
+    }
+
+    function renderSensorTimestamp() {
+        if (!ui.overviewLastUpdate || !lastSensorAt) return;
+        const meta = currentLanguageMeta();
+        const seconds = Math.max(0, Math.round((Date.now() - lastSensorAt) / 1000));
+        let relative;
+        if (seconds < 5) {
+            relative = uiText("JUST_NOW", "just now");
+        } else if (seconds < 60) {
+            relative = formatText(uiText("SENSOR_SECONDS_AGO", "{count} s ago"), { count: seconds });
+        } else {
+            relative = formatText(
+                uiText("SENSOR_MINUTES_AGO", "{count} min ago"),
+                { count: Math.max(1, Math.round(seconds / 60)) }
+            );
+        }
+        ui.overviewLastUpdate.hidden = false;
+        ui.overviewLastUpdate.textContent =
+            `${uiText("LAST_SENSOR_UPDATE", "Last sensor update")}: ${relative}`;
+        ui.overviewLastUpdate.lang = meta.bcp47;
     }
 
     function renderConnection(state) {
         connectionState = state;
+        if (state.status !== "connected") {
+            // No live sample is arriving, so a "last update" line would go
+            // stale and eventually mislead. Show it only for a live session.
+            lastSensorAt = 0;
+            if (ui.overviewLastUpdate) ui.overviewLastUpdate.hidden = true;
+        }
         const label = connectionText(state);
         const detail = connectionDetail(state);
         const dotName = state.status === "error"
             ? "error"
             : (state.status === "connected" ? "connected" : "connecting");
-
-        if (ui.overviewConnectionText) ui.overviewConnectionText.textContent = label;
-        if (ui.overviewConnectionDetail) ui.overviewConnectionDetail.textContent = detail;
-        setDot(ui.overviewStatusDot, state.status === "disconnected" ? "" : dotName);
 
         if (ui.deviceConnectionText) ui.deviceConnectionText.textContent = label;
         if (ui.deviceConnectionDetail) ui.deviceConnectionDetail.textContent = detail;
@@ -355,11 +749,13 @@ if (window.thuna) {
         renderLabControls();
         renderRandomProgress();
 
+        renderSystemStatus();
         renderLive();
     }
 
     function renderRecorderStatus(state) {
         recorderState = state;
+        renderSystemStatus();
         renderLive();
     }
 
@@ -384,6 +780,11 @@ if (window.thuna) {
 
     function renderSensor(frame) {
         const now = Date.now();
+        lastSensorAt = now;
+        if (now - lastSensorStampPaint >= 1000) {
+            lastSensorStampPaint = now;
+            renderSensorTimestamp();
+        }
         if (now - lastSensorPaint < 100) return;
         lastSensorPaint = now;
 
@@ -424,51 +825,530 @@ if (window.thuna) {
         }
     }
 
-    function speak(text) {
-        if (!voiceEnabled || !text) return;
-        if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance !== "function") {
+    function currentLanguageMeta() {
+        return languageMeta(preferences.language);
+    }
+
+    function normaliseTheme(value) {
+        if (preferencesModule && typeof preferencesModule.normaliseTheme === "function") {
+            return preferencesModule.normaliseTheme(value);
+        }
+        return String(value || "").trim().toLowerCase() === "dark" ? "dark" : "light";
+    }
+
+    function applyTheme(value) {
+        const theme = normaliseTheme(value);
+        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.style.colorScheme = theme;
+        return theme;
+    }
+
+    function setVoiceStatus(message, tone) {
+        if (!ui.voiceStatus) return;
+        ui.voiceStatus.textContent = message;
+        ui.voiceStatus.lang = currentLanguageMeta().bcp47;
+        ui.voiceStatus.classList.toggle("warning", tone === "warning");
+        ui.voiceStatus.classList.toggle("success", tone === "success");
+    }
+
+    function voiceWarningText(meta) {
+        return formatText(
+            uiText(
+                "VOICE_WARNING",
+                "No {language} ({code}) voice is installed on this computer. Add one in Windows Settings → Time & Language → Speech, then restart THUNA. Text output still works."
+            ),
+            { language: meta.name, code: meta.bcp47 }
+        );
+    }
+
+    function refreshVoiceOptions() {
+        const meta = currentLanguageMeta();
+        const voices = speechController ? speechController.getVoices() : [];
+        const matching = (speechModule && typeof speechModule.voiceMatchesLanguage === "function")
+            ? voices.filter((voice) => speechModule.voiceMatchesLanguage(voice, meta.bcp47))
+            : [];
+
+        if (ui.voiceSelect) {
+            const previous = preferences.voiceName || "";
+            while (ui.voiceSelect.options.length > 1) {
+                ui.voiceSelect.remove(1);
+            }
+
+            matching.forEach((voice) => {
+                const option = document.createElement("option");
+                option.value = voice.name;
+                option.textContent = `${voice.name} (${voice.lang})`;
+                if (voice.default) option.textContent += " · system default";
+                ui.voiceSelect.appendChild(option);
+            });
+
+            const stillAvailable = matching.some((voice) => voice.name === previous);
+            ui.voiceSelect.value = stillAvailable ? previous : "";
+
+            if (previous && !stillAvailable) {
+                preferences = preferenceStore
+                    ? preferenceStore.set({ voiceName: "" })
+                    : Object.assign({}, preferences, { voiceName: "" });
+            }
+        }
+
+        if (!speechController) {
+            setVoiceStatus(
+                translatedStatus(
+                    "SPEECH_UNAVAILABLE",
+                    "Speech output is not available in this environment. Text output will still work."
+                ),
+                "warning"
+            );
             return;
         }
 
-        try {
-            window.speechSynthesis.cancel();
-            const utterance = new SpeechSynthesisUtterance(text);
-            const languageSelect = byId("userLanguage");
-            utterance.lang = (languageSelect && LANGUAGE_CODES[languageSelect.value]) || "en-US";
-            utterance.rate = 0.95;
-            window.speechSynthesis.speak(utterance);
-        } catch (error) {
-            console.warn("THUNA: speech output unavailable:", error);
+        if (voices.length === 0) {
+            setVoiceStatus(uiText("TTS_DETAIL_CHECKING", "Checking installed voices…"), "warning");
+            return;
         }
+
+        if (matching.length === 0) {
+            setVoiceStatus(voiceWarningText(meta), "warning");
+            return;
+        }
+
+        const selected = (speechModule && typeof speechModule.selectVoice === "function")
+            ? speechModule.selectVoice(voices, meta.bcp47, preferences.voiceName)
+            : matching[0];
+
+        if (selected) {
+            setVoiceStatus(
+                formatText(
+                    uiText("TTS_DETAIL_AVAILABLE", "Using {voice} at {rate}x."),
+                    {
+                        voice: `${selected.name} (${selected.lang})`,
+                        rate: preferences.rate.toFixed(2)
+                    }
+                ),
+                "success"
+            );
+        }
+    }
+
+    function updateLanguagePreview() {
+        if (!ui.languagePreview) return;
+        const meta = currentLanguageMeta();
+        ui.languagePreview.textContent = translatedMessage("FOOD") || "I NEED FOOD";
+        ui.languagePreview.lang = meta.bcp47;
+        if (ui.previewGestureLabel) {
+            ui.previewGestureLabel.textContent = `PREVIEW · ${displayGestureLabel("FOOD")}`;
+            ui.previewGestureLabel.lang = meta.bcp47;
+        }
+    }
+
+    function updateGestureLibrary() {
+        const meta = currentLanguageMeta();
+        document.querySelectorAll("[data-gesture-label]").forEach((element) => {
+            const gesture = element.getAttribute("data-gesture-label");
+            element.textContent = displayGestureLabel(gesture);
+            element.lang = meta.bcp47;
+        });
+        document.querySelectorAll("[data-gesture-message]").forEach((element) => {
+            const gesture = element.getAttribute("data-gesture-message");
+            element.textContent = translatedMessage(gesture) || gesture;
+            element.lang = meta.bcp47;
+        });
+        document.querySelectorAll("[data-gesture-description]").forEach((element) => {
+            const gesture = element.getAttribute("data-gesture-description");
+            element.textContent = translatedDescription(gesture) || element.textContent;
+            element.lang = meta.bcp47;
+        });
+    }
+
+    function applyPreferencesToControls() {
+        const theme = applyTheme(preferences.theme);
+        if (ui.themeSelect) ui.themeSelect.value = theme;
+
+        applyUiText();
+
+        if (ui.userLanguage) {
+            const meta = currentLanguageMeta();
+            const matchingOption = Array.from(ui.userLanguage.options)
+                .find((option) => option.value && languageCode(option.value) === meta.code);
+            if (matchingOption) ui.userLanguage.value = matchingOption.value;
+        }
+
+        if (ui.speechEnabled) ui.speechEnabled.checked = preferences.speechEnabled;
+        if (ui.voiceEnabled) ui.voiceEnabled.checked = preferences.speechEnabled;
+        if (ui.textEnabled) ui.textEnabled.checked = preferences.textEnabled;
+        if (ui.speechRate) ui.speechRate.value = String(preferences.rate);
+        if (ui.speechRateValue) {
+            ui.speechRateValue.textContent = `${preferences.rate.toFixed(2)}×`;
+        }
+
+        const meta = currentLanguageMeta();
+        if (ui.lastGesture) ui.lastGesture.lang = meta.bcp47;
+        if (ui.communicationText) ui.communicationText.lang = meta.bcp47;
+
+        updateLanguagePreview();
+        updateGestureLibrary();
+        refreshVoiceOptions();
+        renderSystemStatus();
+        renderRecentActivity();
+        renderHistoryDialog();
+        renderLive();
+    }
+
+    function updatePreferences(patch) {
+        preferences = preferenceStore
+            ? preferenceStore.set(patch)
+            : Object.assign({}, preferences, patch || {});
+        applyPreferencesToControls();
+        // Always re-render, even before any gesture or after a rejected one:
+        // the waiting/status text must follow the newly selected language.
+        renderLiveOutput();
+    }
+
+    function messageForResult(result) {
+        if (liveOutputModule && typeof liveOutputModule.communicationMessage === "function") {
+            return liveOutputModule.communicationMessage(result, preferences.language);
+        }
+        if (!result) return "";
+        if (result.gesture && messagesModule) {
+            if (typeof messagesModule.hasMessage === "function" &&
+                !messagesModule.hasMessage(result.gesture)) {
+                return result.message || "";
+            }
+            return translatedMessage(result.gesture);
+        }
+        return result.message || "";
+    }
+
+    function currentMessage() {
+        if (!lastResult || !lastResult.recognized) return "";
+        return messageForResult(lastResult);
+    }
+
+    /**
+     * On load, show the newest persisted recognised event in the live panel.
+     * It is a real past event (never generated), and keeps the caregiver's
+     * last message available to repeat via Speak/Copy after a restart.
+     */
+    function hydrateLastResultFromHistory() {
+        if (lastResult || !historyStore) return;
+        const entry = historyStore.list().find((item) => item.status === "recognized" && item.gesture);
+        if (!entry) return;
+        lastResult = {
+            recognized: true,
+            gesture: entry.gesture,
+            message: entry.message,
+            timestamp: entry.at
+        };
+        lastResultAt = entry.at;
+    }
+
+    function createActivityItem(event) {
+        const meta = currentLanguageMeta();
+        const item = document.createElement("li");
+        item.className = `activity-item activity-item--${event.status}`;
+
+        const badge = document.createElement("span");
+        badge.className = `activity-badge activity-badge--${event.status}`;
+        badge.textContent = uiText(
+            eventStatusKey(event.status),
+            event.status === "recognized" ? "Recognised" :
+                (event.status === "ignored" ? "Ignored" : "Not recognised")
+        );
+        badge.lang = meta.bcp47;
+
+        const main = document.createElement("div");
+        main.className = "activity-main";
+
+        const title = document.createElement("div");
+        title.className = "activity-title";
+
+        const gesture = document.createElement("strong");
+        gesture.textContent = eventGestureLabel(event);
+        gesture.lang = meta.bcp47;
+
+        const message = document.createElement("span");
+        message.textContent = eventMessage(event);
+        message.lang = meta.bcp47;
+
+        title.appendChild(gesture);
+        title.appendChild(message);
+        main.appendChild(title);
+
+        const time = document.createElement("time");
+        const date = new Date(event.at);
+        time.dateTime = Number.isNaN(date.getTime()) ? "" : date.toISOString();
+        time.textContent = formatTimestamp(event.at);
+        time.lang = meta.bcp47;
+
+        item.appendChild(badge);
+        item.appendChild(main);
+        item.appendChild(time);
+        return item;
+    }
+
+    function renderActivityList(listElement, emptyElement, entries) {
+        if (!listElement) return;
+        listElement.textContent = "";
+        entries.forEach((event) => listElement.appendChild(createActivityItem(event)));
+        listElement.hidden = entries.length === 0;
+        if (emptyElement) emptyElement.hidden = entries.length > 0;
+    }
+
+    function renderRecentActivity() {
+        if (!ui.recentActivityList) return;
+        const entries = historyStore ? historyStore.list().slice(0, 5) : [];
+        renderActivityList(ui.recentActivityList, ui.recentActivityEmpty, entries);
+    }
+
+    function renderHistoryDialog() {
+        if (!ui.historyDialog || ui.historyDialog.hidden) return;
+        const entries = historyStore ? historyStore.list() : [];
+        renderActivityList(ui.historyList, ui.historyEmpty, entries);
+    }
+
+    function openHistoryDialog() {
+        if (!ui.historyDialog) return;
+        historyReturnFocus = document.activeElement;
+        ui.historyDialog.hidden = false;
+        document.body.classList.add("modal-open");
+        renderHistoryDialog();
+        if (ui.historyCloseButton) ui.historyCloseButton.focus();
+    }
+
+    function closeHistoryDialog() {
+        if (!ui.historyDialog || ui.historyDialog.hidden) return;
+        ui.historyDialog.hidden = true;
+        document.body.classList.remove("modal-open");
+        if (historyReturnFocus && typeof historyReturnFocus.focus === "function") {
+            historyReturnFocus.focus();
+        }
+        historyReturnFocus = null;
+    }
+
+    function setCopyFeedback(message) {
+        if (!ui.copyFeedback) return;
+        ui.copyFeedback.textContent = message;
+        ui.copyFeedback.lang = currentLanguageMeta().bcp47;
+        if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
+        copyFeedbackTimer = setTimeout(() => {
+            if (ui.copyFeedback) ui.copyFeedback.textContent = "";
+        }, 2200);
+    }
+
+    function setHistoryFeedback(message) {
+        if (!ui.historyFeedback) return;
+        ui.historyFeedback.textContent = message;
+        ui.historyFeedback.lang = currentLanguageMeta().bcp47;
+        if (historyFeedbackTimer) clearTimeout(historyFeedbackTimer);
+        historyFeedbackTimer = setTimeout(() => {
+            if (ui.historyFeedback) ui.historyFeedback.textContent = "";
+        }, 2200);
+    }
+
+    function writeClipboard(text) {
+        const legacyCopy = () => new Promise((resolve, reject) => {
+            try {
+                const area = document.createElement("textarea");
+                area.value = text;
+                area.setAttribute("readonly", "");
+                area.style.position = "fixed";
+                area.style.opacity = "0";
+                document.body.appendChild(area);
+                area.select();
+                const ok = document.execCommand && document.execCommand("copy");
+                document.body.removeChild(area);
+                if (ok) resolve();
+                else reject(new Error("copy unavailable"));
+            } catch (error) {
+                reject(error);
+            }
+        });
+
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            // Permission can be denied even when the API exists (for example
+            // in a locked-down Electron window), so keep the legacy path.
+            return navigator.clipboard.writeText(text).catch(legacyCopy);
+        }
+        return legacyCopy();
+    }
+
+    async function copyCurrentMessage() {
+        const message = currentMessage();
+        if (!message) return;
+        try {
+            await writeClipboard(message);
+            setCopyFeedback(uiText("COPIED", "Message copied"));
+        } catch (error) {
+            setCopyFeedback(uiText("COPY_FAILED", "Could not copy the message"));
+        }
+    }
+
+    function clearCommunicationHistory() {
+        if (!historyStore) return;
+        const confirmed = typeof window.confirm !== "function" ||
+            window.confirm(uiText(
+                "HISTORY_CLEAR_CONFIRM",
+                "Clear all communication history? This cannot be undone."
+            ));
+        if (!confirmed) return;
+        historyStore.clear();
+        renderRecentActivity();
+        renderHistoryDialog();
+        setHistoryFeedback(uiText("HISTORY_CLEARED", "History cleared"));
+    }
+
+    /**
+     * Render the whole live panel from canonical result data and the current
+     * preferences. It is called on every language change, including when no
+     * gesture has been recognised yet, so nothing is left in a stale language.
+     */
+    function renderLiveOutput() {
+        const fallbackMeta = currentLanguageMeta();
+        const view = (liveOutputModule && typeof liveOutputModule.buildLiveOutput === "function")
+            ? liveOutputModule.buildLiveOutput({
+                result: lastResult,
+                language: preferences.language,
+                textEnabled: preferences.textEnabled
+            })
+            : null;
+
+        if (ui.lastGesture) {
+            let label = "--";
+            if (view) {
+                label = view.gestureLabel;
+            } else if (lastResult) {
+                label = lastResult.recognized && lastResult.gesture
+                    ? displayGestureLabel(lastResult.gesture)
+                    : "—";
+            }
+            ui.lastGesture.textContent = label;
+            ui.lastGesture.lang = view ? view.lang : fallbackMeta.bcp47;
+        }
+
+        if (ui.communicationText) {
+            let text;
+            if (view) {
+                text = view.communicationText;
+            } else if (!lastResult) {
+                text = translatedStatus("WAITING", "Waiting for a gesture...");
+            } else if (lastResult.recognized) {
+                text = preferences.textEnabled
+                    ? messageForResult(lastResult)
+                    : translatedStatus("TEXT_DISABLED", "Text output is turned off");
+            } else {
+                text = lastResult.ignored
+                    ? translatedStatus("IGNORED", "Movement ignored")
+                    : translatedStatus("NOT_RECOGNISED", "Gesture not clear");
+            }
+            ui.communicationText.textContent = text;
+            ui.communicationText.lang = view ? view.lang : fallbackMeta.bcp47;
+        }
+
+        if (ui.gestureDetail) {
+            const meta = currentLanguageMeta();
+            let detail;
+            if (!lastResult) {
+                detail = uiText("LIVE_DETAIL_EMPTY", "The identified sentence will appear here.");
+            } else if (lastResult.recognized) {
+                const stamp = Number.isFinite(Number(lastResult.timestamp))
+                    ? Number(lastResult.timestamp)
+                    : lastResultAt;
+                detail = formatText(
+                    uiText("RECOGNISED_AT", "Recognised at {time}"),
+                    { time: formatTimestamp(stamp) || new Date().toLocaleTimeString(meta.bcp47) }
+                );
+            } else if (lastResult.ignored) {
+                detail = translatedStatus("IGNORED", "Movement ignored");
+            } else {
+                detail = translatedStatus("NOT_RECOGNISED", "Gesture not clear");
+            }
+            ui.gestureDetail.textContent = detail;
+            ui.gestureDetail.lang = meta.bcp47;
+            ui.gestureDetail.title = lastResult && !lastResult.recognized
+                ? (lastResult.reason || lastResult.debug || "")
+                : "";
+        }
+
+        const hasRecognisedResult = Boolean(lastResult && lastResult.recognized);
+        if (ui.gestureDisplay) {
+            ui.gestureDisplay.classList.toggle("has-result", hasRecognisedResult);
+            ui.gestureDisplay.classList.toggle("has-event", Boolean(lastResult));
+        }
+        if (ui.liveEmpty) {
+            ui.liveEmpty.hidden = Boolean(lastResult);
+        }
+        if (ui.speakButton) ui.speakButton.disabled = !hasRecognisedResult;
+        if (ui.copyMessageButton) ui.copyMessageButton.disabled = !hasRecognisedResult;
+
+        renderLive();
+    }
+
+    function speakText(text, options) {
+        const force = Boolean(options && options.force);
+        if (!text) return false;
+        if (!force && !preferences.speechEnabled) return false;
+
+        if (!speechController) {
+            setVoiceStatus(
+                translatedStatus(
+                    "SPEECH_UNAVAILABLE",
+                    "Speech output is not available in this environment. Text output will still work."
+                ),
+                "warning"
+            );
+            return false;
+        }
+
+        const meta = currentLanguageMeta();
+        const outcome = speechController.speak({
+            text,
+            lang: meta.bcp47,
+            rate: preferences.rate,
+            voiceName: preferences.voiceName,
+            onWarn: (detail) => {
+                if (detail && detail.reason === "no-voice") {
+                    const warning = voiceWarningText(meta);
+                    setVoiceStatus(warning, "warning");
+                    console.warn("THUNA:", warning);
+                } else if (detail && detail.reason === "unsupported") {
+                    setVoiceStatus(
+                        translatedStatus(
+                            "SPEECH_UNAVAILABLE",
+                            "Speech output is not available in this environment. Text output will still work."
+                        ),
+                        "warning"
+                    );
+                } else {
+                    setVoiceStatus(uiText("SPEECH_START_FAILED", "Speech could not start. Text output is still available."), "warning");
+                }
+            },
+            onEnd: () => {
+                refreshVoiceOptions();
+            }
+        });
+
+        return outcome.spoken;
     }
 
     function renderResult(result) {
         if (!result || isLabClassifying) return;
         lastResult = result;
+        const stamp = Number(result.timestamp);
+        lastResultAt = Number.isFinite(stamp) ? stamp : Date.now();
+
+        if (historyStore) {
+            historyStore.add(result);
+            renderRecentActivity();
+            renderHistoryDialog();
+        }
+
+        renderLiveOutput();
 
         if (result.recognized) {
-            if (ui.lastGesture) {
-                ui.lastGesture.textContent = result.gesture
-                    ? displayGestureLabel(result.gesture)
-                    : "—";
-            }
-            if (ui.communicationText) ui.communicationText.textContent = result.message || "";
-            if (ui.gestureDetail) {
-                ui.gestureDetail.textContent =
-                    `Recognised at ${new Date().toLocaleTimeString()}`;
-            }
-            if (ui.gestureDisplay) ui.gestureDisplay.classList.add("has-result");
-            speak(result.message);
+            speakText(messageForResult(result));
         } else {
-            if (ui.lastGesture) ui.lastGesture.textContent = "—";
-            if (ui.communicationText) {
-                ui.communicationText.textContent = result.ignored ? "Movement ignored" : "Gesture not clear";
-            }
-            if (ui.gestureDetail) {
-                ui.gestureDetail.textContent = result.reason || result.debug || "Try the gesture again.";
-            }
             console.warn("THUNA: gesture not recognised:", result.reason || result.debug, result.diagnostics || "");
-            if (ui.gestureDisplay) ui.gestureDisplay.classList.remove("has-result");
         }
     }
 
@@ -523,13 +1403,15 @@ if (window.thuna) {
             if (labRecording) stopLabRecording();
             receiver.stop();
             recorder.reset();
-            if (ui.lastGesture) ui.lastGesture.textContent = "--";
-            if (ui.communicationText) ui.communicationText.textContent = "Waiting for a gesture...";
+            lastResult = null;
+            lastResultAt = null;
+            lastSensorAt = 0;
+            if (ui.overviewLastUpdate) ui.overviewLastUpdate.hidden = true;
+            renderLiveOutput();
             if (ui.gestureDetail) {
                 ui.gestureDetail.textContent = "The identified sentence will appear here.";
             }
             if (ui.gestureDisplay) ui.gestureDisplay.classList.remove("has-result");
-            lastResult = null;
         });
     }
 
@@ -541,16 +1423,112 @@ if (window.thuna) {
 
     if (ui.speakButton) {
         ui.speakButton.addEventListener("click", () => {
-            speak(lastResult && lastResult.message);
+            // Forced speech lets a caregiver repeat the current message even
+            // when automatic speech output is switched off.
+            speakText(messageForResult(lastResult), { force: true });
         });
+    }
+
+    if (ui.copyMessageButton) {
+        ui.copyMessageButton.addEventListener("click", () => {
+            copyCurrentMessage();
+        });
+    }
+
+    if (ui.viewHistoryButton) {
+        ui.viewHistoryButton.addEventListener("click", openHistoryDialog);
+    }
+
+    if (ui.quickHistoryButton) {
+        ui.quickHistoryButton.addEventListener("click", openHistoryDialog);
+    }
+
+    if (ui.historyCloseButton) {
+        ui.historyCloseButton.addEventListener("click", closeHistoryDialog);
+    }
+
+    if (ui.historyClearButton) {
+        ui.historyClearButton.addEventListener("click", clearCommunicationHistory);
+    }
+
+    if (ui.historyDialog) {
+        ui.historyDialog.addEventListener("click", (event) => {
+            if (event.target === ui.historyDialog) closeHistoryDialog();
+        });
+    }
+
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeHistoryDialog();
+    });
+
+    function setSpeechEnabled(enabled) {
+        updatePreferences({ speechEnabled: Boolean(enabled) });
+        if (!enabled && speechController) speechController.stop();
     }
 
     if (ui.voiceEnabled) {
         ui.voiceEnabled.addEventListener("change", () => {
-            voiceEnabled = ui.voiceEnabled.checked;
-            if (!voiceEnabled && "speechSynthesis" in window) {
-                window.speechSynthesis.cancel();
-            }
+            setSpeechEnabled(ui.voiceEnabled.checked);
+        });
+    }
+
+    if (ui.speechEnabled) {
+        ui.speechEnabled.addEventListener("change", () => {
+            setSpeechEnabled(ui.speechEnabled.checked);
+        });
+    }
+
+    if (ui.textEnabled) {
+        ui.textEnabled.addEventListener("change", () => {
+            updatePreferences({ textEnabled: ui.textEnabled.checked });
+        });
+    }
+
+    if (ui.speechRate) {
+        ui.speechRate.addEventListener("input", () => {
+            updatePreferences({ rate: ui.speechRate.value });
+        });
+    }
+
+    if (ui.voiceSelect) {
+        ui.voiceSelect.addEventListener("change", () => {
+            updatePreferences({ voiceName: ui.voiceSelect.value });
+        });
+    }
+
+    if (ui.testSpeechButton) {
+        ui.testSpeechButton.addEventListener("click", () => {
+            const text = (messagesModule && typeof messagesModule.getTestSpeech === "function")
+                ? messagesModule.getTestSpeech(preferences.language)
+                : translatedMessage("FOOD");
+            speakText(text, { force: true });
+        });
+    }
+
+    if (ui.themeSelect) {
+        ui.themeSelect.addEventListener("change", () => {
+            updatePreferences({ theme: normaliseTheme(ui.themeSelect.value) });
+        });
+    }
+
+    if (ui.userLanguage) {
+        ui.userLanguage.addEventListener("change", () => {
+            if (speechController) speechController.stop();
+            updatePreferences({ language: languageCode(ui.userLanguage.value) });
+        });
+    }
+
+    document.addEventListener("thuna:profile-saved", (event) => {
+        const language = event && event.detail ? event.detail.language : "";
+        if (language) updatePreferences({ language: languageCode(language) });
+    });
+
+    if (speechSynthesis && speechModule && typeof speechModule.bindVoicesChanged === "function") {
+        // Voices often arrive after first paint. Refresh both the voice list and
+        // the TTS status tile so "Voice unavailable" does not stay stale.
+        speechModule.bindVoicesChanged(speechSynthesis, () => {
+            refreshVoiceOptions();
+            renderSystemStatus();
         });
     }
 
@@ -565,6 +1543,23 @@ if (window.thuna) {
     window.addEventListener("thuna:gesture-result", (event) => renderResult(event.detail));
 
     updateEndpointPreview();
+    applyPreferencesToControls();
+    hydrateLastResultFromHistory();
+    renderLiveOutput();
+    // Keep the relative "last sensor update" honest if frames pause while the
+    // connection still reports as live.
+    setInterval(() => {
+        if (connectionState.status === "connected" && lastSensorAt && ui.overviewLastUpdate) {
+            renderSensorTimestamp();
+        }
+    }, 10000);
+    // Chromium sometimes populates getVoices() just after load; voiceschanged
+    // handles most engines, this is a harmless second pass for the rest.
+    setTimeout(() => {
+        if (!speechController) return;
+        refreshVoiceOptions();
+        renderSystemStatus();
+    }, 250);
     renderConnection(connectionState);
     renderRecorderStatus(recorderState);
 
@@ -790,34 +1785,11 @@ if (window.thuna) {
             : (ui.labGestureLabel ? ui.labGestureLabel.value : stopped.label);
         const format = ui.labFileFormat ? ui.labFileFormat.value : stopped.format;
 
-        // FOOD trials keep the detected circle direction and completed-turn
-        // count as extra trial information. This reuses the same analysis
-        // module used by the offline checks; saving still succeeds if the
-        // analysis cannot run.
-        let foodDirection = "none";
-        let foodCircleCount = 0;
-        if (label === "FOOD" && analysis) {
-            try {
-                const metrics = analysis.analyseRecording({
-                    label,
-                    samples: stopped.samples
-                });
-                if (metrics && metrics.circle) {
-                    foodDirection = metrics.circle.direction || "none";
-                    foodCircleCount = metrics.circle.completedTurns || 0;
-                }
-            } catch (error) {
-                console.warn("THUNA: FOOD circle metadata unavailable:", error);
-            }
-        }
-
         try {
             const recording = storage.buildRecording(label, stopped.samples, {
                 source: stopped.source,
                 endpoint: stopped.endpoint,
                 startedAt: stopped.startedAt,
-                foodDirection,
-                foodCircleCount,
                 experimentalType: stopped.experimentalType
             });
             const saved = await labApi.saveRecording({
@@ -843,13 +1815,10 @@ if (window.thuna) {
                     );
                 }
             } else {
-                const foodNote = label === "FOOD"
-                    ? ` Circle: ${foodCircleCount} complete, ${foodDirection}.`
-                    : "";
                 labSetStatus(
                     `Saved ${displayGestureLabel(label)} — ` +
                     `${recording.sampleCount} samples, ` +
-                    `${formatDuration(recording.durationMs)}.${foodNote}`
+                    `${formatDuration(recording.durationMs)}.`
                 );
             }
 

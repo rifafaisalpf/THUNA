@@ -65,6 +65,7 @@ function classifyWithValidation(recordings) {
             result,
             recognized: result.recognized,
             gesture: result.gesture,
+            confidence: result.confidence,
             reason: result.reason,
             debug: result.debug
         };
@@ -89,6 +90,7 @@ function classifyWithProduction(recordings) {
             label: recording.label,
             recognized: result.recognized,
             gesture: result.gesture,
+            confidence: result.metrics && result.metrics.food ? result.metrics.food.confidence : null,
             reason: result.reason,
             debug: result.debug
         };
@@ -123,10 +125,45 @@ function summariseProduction(rows) {
         (row.label === 'YES' && row.gesture === 'FOOD') ||
         (row.label === 'FOOD' && row.gesture === 'YES')).length;
     console.log(`YES<->FOOD confusion: ${yesFoodConfusion}`);
+
+    const foodRows = rows.filter((row) => row.label === 'FOOD' &&
+        typeof row.confidence === 'number');
+    if (foodRows.length) {
+        const accepted = foodRows.filter((row) => row.gesture === 'FOOD');
+        const mean = (values) => values.length
+            ? values.reduce((sum, value) => sum + value, 0) / values.length
+            : 0;
+        console.log(`FOOD pattern confidence: mean=${mean(foodRows.map((row) => row.confidence)).toFixed(2)} ` +
+            `accepted-FOOD mean=${mean(accepted.map((row) => row.confidence)).toFixed(2)} ` +
+            `(n=${foodRows.length}, accepted=${accepted.length})`);
+    }
 }
 
 function main() {
     const { directory, randomDirectory, recordings } = loadRecordings();
+
+    const manifestPath = path.join(__dirname, 'FOOD-RECORDING-REMOVAL.json');
+    assert.equal(fs.existsSync(manifestPath), true,
+        'the FOOD recording removal manifest should be present');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const stillPresent = manifest.removedFiles.filter((name) =>
+        fs.existsSync(path.join(directory, name)));
+    assert.equal(stillPresent.length, 0,
+        `removed circular FOOD recordings must not return: ${stillPresent.join(', ')}`);
+
+    assert.equal(storage.LABELS.indexOf('FOOD') !== -1, true, 'FOOD must be an active label');
+    assert.equal(storage.LABELS.indexOf('SHAKE'), -1, 'SHAKE must not be a user-facing label');
+    const staleShake = recordings.filter((recording) => recording.label === 'SHAKE');
+    assert.equal(staleShake.length, 0,
+        `SHAKE recordings must not be loaded: ${staleShake.map((r) => r.name).join(', ')}`);
+
+    const oldFoodMetadata = fs.readdirSync(directory)
+        .filter((name) => /\.json$/i.test(name))
+        .filter((name) => /foodDirection|foodCircleCount/.test(
+            fs.readFileSync(path.join(directory, name), 'utf8')));
+    assert.equal(oldFoodMetadata.length, 0,
+        `obsolete circular FOOD metadata must not be present: ${oldFoodMetadata.join(', ')}`);
+
     const intentional = recordings.filter((recording) => recording.label !== 'UNCLEAR');
     const unclear = recordings.filter((recording) => recording.label === 'UNCLEAR');
 
@@ -173,7 +210,7 @@ function main() {
     console.log('=====================================================');
     console.log(validation.formatValidationResults(validationRows));
     console.log('validationModel.js is a candidate model from an earlier dataset;');
-    console.log('no recognition accuracy is asserted for it here.');
+    console.log('it is not the production classifier and no accuracy is asserted for it here.');
     console.log('');
 
     console.log('RANDOM MOVEMENT / UNCLEAR TEST');
@@ -199,7 +236,8 @@ function main() {
     }
 
     console.log('');
-    console.log('Validation report checks passed. No FOOD accuracy claim is made until new FOOD recordings are collected.');
+    console.log('Validation report checks passed. FOOD thresholds are provisional: the 2026-12-10');
+    console.log('trials are the first real FOOD data, so no real-world accuracy is claimed yet.');
 }
 
 main();

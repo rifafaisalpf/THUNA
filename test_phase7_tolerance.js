@@ -46,7 +46,34 @@ function gestureSample(tSec, kind, opts, timestamp) {
         roll = opts.coupling * 0.5 * amp * Math.sin(omega * tSec);
         gx = opts.coupling * 0.5 * amp * omega * Math.cos(omega * tSec);
     } else if (kind === 'FOOD') {
-        const turns = opts.turns === undefined ? 2 : opts.turns;
+        // Repeated up/down pitch movement; the cycle count comes from opts.
+        pitch = amp * Math.sin(omega * tSec);
+        gy = amp * omega * Math.cos(omega * tSec);
+        roll = (opts.coupling || 0) * amp * Math.sin(omega * tSec);
+        gx = (opts.coupling || 0) * amp * omega * Math.cos(omega * tSec);
+    } else if (kind === 'FOOD_IRREGULAR') {
+        // Three up/down cycles with uneven timing: two quick cycles followed
+        // by one slow cycle. The count stays in the FOOD band, but the rhythm
+        // check must reject it as ambiguous.
+        const phase = Math.max(0, Math.min(1, tSec / opts.activeSec));
+        const split = opts.split === undefined ? 0.3 : opts.split;
+        let cyclePos;
+        let cycleRate;
+        if (phase < split) {
+            cyclePos = phase / split * 2;
+            cycleRate = 2 / split;
+        } else {
+            cyclePos = 2 + (phase - split) / (1 - split);
+            cycleRate = 1 / (1 - split);
+        }
+        const angle = 2 * Math.PI * cyclePos;
+        const rate = 2 * Math.PI * cycleRate / opts.activeSec;
+        pitch = amp * Math.sin(angle);
+        gy = amp * rate * Math.cos(angle);
+        roll = (opts.coupling || 0) * amp * Math.sin(angle);
+        gx = (opts.coupling || 0) * amp * rate * Math.cos(angle);
+    } else if (kind === 'CIRCLE') {
+        const turns = opts.turns === undefined ? 1 : opts.turns;
         const direction = opts.direction === undefined ? 1 : opts.direction;
         const rate = 2 * Math.PI * turns / opts.activeSec;
         const angle = rate * tSec;
@@ -54,27 +81,6 @@ function gestureSample(tSec, kind, opts, timestamp) {
         pitch = direction * amp * Math.sin(angle);
         gx = -amp * rate * Math.sin(angle);
         gy = direction * amp * rate * Math.cos(angle);
-    } else if (kind === 'FOOD_MIXED') {
-        const phase = Math.max(0, Math.min(1, tSec / opts.activeSec));
-        const firstHalf = phase < 0.5;
-        const initialDirection = opts.direction === undefined ? 1 : opts.direction;
-        const direction = firstHalf ? initialDirection : -initialDirection;
-        const rate = 2 * Math.PI * 2 / opts.activeSec; // one turn in each half
-        const angle = rate * (firstHalf ? tSec : tSec - opts.activeSec / 2);
-        roll = amp * Math.cos(angle);
-        pitch = direction * amp * Math.sin(angle);
-        gx = -amp * rate * Math.sin(angle);
-        gy = direction * amp * rate * Math.cos(angle);
-    } else if (kind === 'FOOD_ARC') {
-        const phase = Math.max(0, Math.min(1, tSec / opts.activeSec));
-        const goingOut = phase < 0.5;
-        const progress = 0.9 * (goingOut ? 2 * phase : 2 * (1 - phase));
-        const rate = (goingOut ? 1 : -1) * 2 * Math.PI * 0.9 * 2 / opts.activeSec;
-        const angle = 2 * Math.PI * progress;
-        roll = amp * Math.cos(angle);
-        pitch = amp * Math.sin(angle);
-        gx = -amp * Math.sin(angle) * rate;
-        gy = amp * Math.cos(angle) * rate;
     } else if (kind === 'ONE_SWEEP') {
         const halfPi = Math.PI / 2;
         pitch = amp * Math.sin(halfPi * tSec / opts.activeSec);
@@ -220,7 +226,7 @@ function testSmallNoWithCoupling() {
     assert.equal(result.gesture, 'NO');
 }
 
-function foodOptions(direction, turns) {
+function circleOptions(direction, turns) {
     const activeMs = Math.round((turns / 0.85) * 1000);
     return {
         amplitude: 24,
@@ -232,34 +238,136 @@ function foodOptions(direction, turns) {
     };
 }
 
-function testTwoCompleteFoodCircles() {
-    for (const direction of [1, -1]) {
-        const result = classify('FOOD', foodOptions(direction, 2));
-        assert.equal(result.recognized, true,
-            `two ${direction > 0 ? 'anticlockwise' : 'clockwise'} circles should be recognised: ${result.reason}`);
-        assert.equal(result.gesture, 'FOOD');
-        assert.equal(result.metrics.food.completedTurns, 2);
-        assert.equal(result.metrics.food.directionConsistent, true);
-    }
-}
-
-function testWrongTurnCountsRejected() {
-    for (const turns of [1.7, 2.3, 3]) {
-        const result = classify('FOOD', foodOptions(1, turns));
-        assert.equal(result.recognized, false, `${turns} circles must not be FOOD`);
-        assert.notEqual(result.gesture, 'FOOD');
-    }
-}
-
 function testOneCompleteCircleIsWashroom() {
     for (const direction of [1, -1]) {
-        const result = classify('FOOD', foodOptions(direction, 1));
+        const result = classify('CIRCLE', circleOptions(direction, 1));
         assert.equal(result.recognized, true,
             `one ${direction > 0 ? 'anticlockwise' : 'clockwise'} circle should be WASHROOM: ${result.reason}`);
         assert.equal(result.gesture, 'WASHROOM');
-        assert.equal(result.metrics.food.completedTurns, 1);
-        assert.equal(result.metrics.food.directionConsistent, true);
+        assert.equal(result.metrics.circle.completedTurns, 1);
     }
+}
+
+function testMultipleCirclesAreNotWashroom() {
+    for (const turns of [1.7, 2, 3]) {
+        const result = classify('CIRCLE', circleOptions(1, turns));
+        assert.equal(result.recognized, false, `${turns} circles must not be WASHROOM`);
+        assert.notEqual(result.gesture, 'WASHROOM');
+    }
+}
+
+function foodOptions(cycles, frequency, amplitude) {
+    return {
+        amplitude: amplitude === undefined ? 22 : amplitude,
+        frequency,
+        coupling: 0.05,
+        activeMs: Math.round((cycles / frequency) * 1000)
+    };
+}
+
+function assertFood(result, label) {
+    assert.equal(result.recognized, true, `${label} should be FOOD: ${result.reason}`);
+    assert.equal(result.gesture, 'FOOD', `${label} should classify as FOOD, got ${result.gesture}`);
+    assert.equal(result.message, 'I NEED FOOD');
+    assert.notEqual(result.gesture, 'YES', `${label} must not fall through to YES`);
+    const food = result.metrics.food;
+    assert.ok(food.cycles >= config.DEFAULT_CLASSIFIER_THRESHOLDS.FOOD_MIN_CYCLES &&
+        food.cycles <= config.DEFAULT_CLASSIFIER_THRESHOLDS.FOOD_MAX_CYCLES,
+        `${label} cycles ${food.cycles} should sit in the allowed band`);
+    assert.ok(typeof food.confidence === 'number' && food.confidence >=
+        config.DEFAULT_CLASSIFIER_THRESHOLDS.FOOD_MIN_CONFIDENCE,
+        `${label} confidence ${food.confidence} should pass the configured minimum`);
+}
+
+function testThreeFoodMovementsAccepted() {
+    assertFood(classify('FOOD', foodOptions(3, 2.0)), 'three up/down movements');
+}
+
+function testTwoFoodMovementsAccepted() {
+    // A little short of the nominal target must still be accepted: natural
+    // performance varies and the whole pattern is what matters.
+    assertFood(classify('FOOD', foodOptions(2, 2.0)), 'two up/down movements');
+}
+
+function testTwoAndAHalfFoodMovementsAccepted() {
+    assertFood(classify('FOOD', foodOptions(2.5, 2.0)), '2.5 up/down movements');
+}
+
+function testThreeAndAHalfFoodMovementsAccepted() {
+    assertFood(classify('FOOD', foodOptions(3.5, 2.0)), '3.5 up/down movements');
+}
+
+function testFourFoodMovementsAccepted() {
+    assertFood(classify('FOOD', foodOptions(4, 2.0)), 'four up/down movements');
+}
+
+function testFoodAcceptsVariedSpeedAndAmplitude() {
+    // Slower, faster, weaker and stronger performances of the same pattern.
+    assertFood(classify('FOOD', foodOptions(3, 1.4)), 'slower FOOD');
+    assertFood(classify('FOOD', foodOptions(3, 2.6)), 'faster FOOD');
+    assertFood(classify('FOOD', foodOptions(3, 2.0, 12)), 'weaker FOOD');
+    assertFood(classify('FOOD', foodOptions(3, 2.0, 40)), 'stronger FOOD');
+}
+
+function testTwoCycleYesIsNotFood() {
+    const result = classify('YES', {
+        amplitude: 26,
+        frequency: 1.25,
+        coupling: 0.05,
+        activeMs: 1600
+    });
+    assert.equal(result.recognized, true, `2 slow cycles should remain YES: ${result.reason}`);
+    assert.equal(result.gesture, 'YES');
+    assert.notEqual(result.gesture, 'FOOD');
+}
+
+function testSlowThreeCycleYesIsNotFood() {
+    // Three cycles at 1.0 Hz is inside the YES cycle-count range but slower
+    // than the FOOD frequency band, so it must remain YES.
+    const result = classify('YES', {
+        amplitude: 26,
+        frequency: 1.0,
+        coupling: 0.05,
+        activeMs: 3000
+    });
+    assert.equal(result.recognized, true,
+        `slow 3-cycle nod should remain YES: ${result.reason}`);
+    assert.equal(result.gesture, 'YES');
+    assert.notEqual(result.gesture, 'FOOD');
+}
+
+function testOneFoodMovementRejected() {
+    const result = classify('FOOD', foodOptions(1, 2.0));
+    assert.equal(result.recognized, false,
+        `a single up/down movement is incomplete and must not be FOOD: ${result.reason}`);
+    assert.notEqual(result.gesture, 'FOOD');
+}
+
+function testFiveFastCyclesAreNotFood() {
+    // More than the allowed 2-4 band is outside the FOOD pattern, and it also
+    // exceeds the YES cycle limit, so it must be rejected.
+    const result = classify('FOOD', foodOptions(5, 2.0));
+    assert.equal(result.recognized, false,
+        `five fast cycles must not be FOOD: ${result.reason}`);
+    assert.notEqual(result.gesture, 'FOOD');
+    assert.notEqual(result.gesture, 'YES');
+}
+
+function testIrregularThreeCycleFoodRejected() {
+    // Uneven rhythm is a different failure mode from cycle count: the count is
+    // fine, but two rush-then-pause cycles are not steady enough to be FOOD.
+    const activeMs = 2400;
+    const result = classify('FOOD_IRREGULAR', {
+        amplitude: 22,
+        coupling: 0.05,
+        activeMs,
+        activeSec: activeMs / 1000,
+        split: 0.3
+    });
+    assert.equal(result.recognized, false,
+        `irregular three-cycle movement must be ambiguous: ${result.reason}`);
+    assert.notEqual(result.gesture, 'FOOD');
+    assert.notEqual(result.gesture, 'YES');
 }
 
 function buildTapSequence(firstDps, secondDps, options) {
@@ -313,35 +421,6 @@ function testHelpTapGapRejectedWhenTooWide() {
     }
 }
 
-function testMixedFoodDirectionsRejected() {
-    const activeMs = Math.round((2 / 0.85) * 1000);
-    for (const [kind, direction] of [['FOOD_MIXED', 1], ['FOOD_MIXED', -1]]) {
-        const result = classify(kind, {
-            amplitude: 24,
-            direction,
-            coupling: 0,
-            activeMs,
-            activeSec: activeMs / 1000
-        });
-        assert.equal(result.recognized, false, `${kind} must be rejected: ${result.reason}`);
-        assert.notEqual(result.gesture, 'FOOD');
-        assert.equal(result.metrics.food.directionConsistent, false);
-    }
-}
-
-function testBackAndForthArcRejected() {
-    const activeMs = Math.round((2 / 0.85) * 1000);
-    const result = classify('FOOD_ARC', {
-        amplitude: 24,
-        coupling: 0,
-        activeMs,
-        activeSec: activeMs / 1000
-    });
-    assert.equal(result.recognized, false, `back-and-forth arc must be rejected: ${result.reason}`);
-    assert.notEqual(result.gesture, 'FOOD');
-    assert.equal(result.metrics.food.completedTurns, 0);
-}
-
 function testRandomMovementRejected() {
     const result = classify('ONE_SWEEP', {
         amplitude: 35,
@@ -378,7 +457,15 @@ function testDiagnostics() {
     assert.ok(Array.isArray(result.diagnostics.checks), 'checks array should be present');
     assert.ok(result.diagnostics.ranges.yaw > 0, 'yaw range should be reported');
     assert.ok(result.diagnostics.swingThresholds.yaw > 0, 'relative swing threshold should be reported');
-    assert.ok(result.diagnostics.food, 'shared food circle diagnostics should be reported');
+    assert.ok(result.diagnostics.circle, 'shared circle diagnostics should be reported');
+    assert.ok(result.diagnostics.cycles && typeof result.diagnostics.cycles.food === 'number',
+        'FOOD cycle diagnostics should be reported');
+    assert.ok(result.diagnostics.confidence &&
+        typeof result.diagnostics.confidence.food === 'number',
+        'FOOD confidence should be reported in diagnostics');
+    assert.ok(result.metrics.food.confidenceFactors &&
+        typeof result.metrics.food.confidenceFactors.count === 'number',
+        'FOOD confidence factors should be reported');
 }
 
 testConfigurableStartThreshold();
@@ -386,14 +473,22 @@ testAdaptiveStartThreshold();
 testRestNoiseEstimate();
 testSmallYesWithCoupling();
 testSmallNoWithCoupling();
-testTwoCompleteFoodCircles();
-testWrongTurnCountsRejected();
 testOneCompleteCircleIsWashroom();
+testMultipleCirclesAreNotWashroom();
+testThreeFoodMovementsAccepted();
+testTwoFoodMovementsAccepted();
+testTwoAndAHalfFoodMovementsAccepted();
+testThreeAndAHalfFoodMovementsAccepted();
+testFourFoodMovementsAccepted();
+testFoodAcceptsVariedSpeedAndAmplitude();
+testTwoCycleYesIsNotFood();
+testSlowThreeCycleYesIsNotFood();
+testOneFoodMovementRejected();
+testFiveFastCyclesAreNotFood();
+testIrregularThreeCycleFoodRejected();
 testTwoGentleTapsIsHelp();
 testSingleTapIsNotHelp();
 testHelpTapGapRejectedWhenTooWide();
-testMixedFoodDirectionsRejected();
-testBackAndForthArcRejected();
 testRandomMovementRejected();
 testUnclearRejected();
 testDiagnostics();

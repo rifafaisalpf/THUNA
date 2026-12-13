@@ -1,12 +1,29 @@
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>THUNA | Communication Dashboard</title>
+
+    <!-- Apply the saved theme before the first paint to avoid a flash. -->
+    <script>
+        (function () {
+            var theme = 'light';
+            try {
+                var raw = window.localStorage.getItem('thuna:communication-preferences');
+                var stored = raw ? JSON.parse(raw) : null;
+                if (stored && String(stored.theme || '').toLowerCase() === 'dark') {
+                    theme = 'dark';
+                }
+            } catch (error) {
+                // Corrupt or unavailable storage keeps the light default.
+            }
+            document.documentElement.setAttribute('data-theme', theme);
+        }());
+    </script>
 
     <link rel="stylesheet" href="style.css">
 
@@ -83,113 +100,243 @@
             <!-- OVERVIEW PAGE -->
             <section class="page-section active" id="overview">
 
-                <!-- Welcome Section -->
-                <div class="welcome-section">
+                <!-- 1. Live communication — the caregiver's main monitor -->
+                <section class="overview-live" aria-labelledby="liveCommunicationTitle">
 
-                    <div>
-                        <p class="section-label">YOUR WORKSPACE</p>
+                    <div class="live-panel">
 
-                        <h2>
-                            Care begins with<br>
-                            <em>understanding.</em>
-                        </h2>
+                        <div class="live-panel-header">
+                            <div>
+                                <h2 class="live-panel-title" id="liveCommunicationTitle" data-ui="LIVE_COMMUNICATION">Live communication</h2>
+                            </div>
 
-                        <p class="welcome-description">
-                            Manage communication preferences,
-                            gestures and your connected wristband.
-                        </p>
-                    </div>
-
-                    <div class="welcome-decoration">
-                        <span>✳</span>
-                        <p>Designed for<br>every voice.</p>
-                    </div>
-
-                </div>
-
-
-                <!-- Status Section -->
-                <section class="status-grid">
-
-                    <div class="info-card">
-
-                        <div class="card-heading">
-                            <span class="card-icon">♙</span>
-                            <span class="card-tag">PROFILE</span>
+                            <span class="live-indicator" id="liveIndicator">
+                                <span class="status-dot" id="liveStatusDot"></span>
+                                <span id="liveStatusText">No gesture detected</span>
+                            </span>
                         </div>
 
-                        <h3>User Profile</h3>
+                        <div class="gesture-display live-result" id="gestureDisplay">
 
-                        <p>Manage user information and preferences.</p>
+                            <div class="gesture-number">
+                                <span data-ui="LAST_GESTURE">Last detected gesture</span>
+                                <h2 id="lastGesture">--</h2>
+                            </div>
 
-                        <a href="#profile" class="text-link">
-                            View profile →
-                        </a>
+                            <div class="gesture-message">
+                                <p data-ui="COMMUNICATION_MESSAGE">Communication message</p>
+                                <h3 id="communicationText">Waiting for a gesture...</h3>
+                                <span id="gestureDetail">The identified sentence will appear here.</span>
+                            </div>
 
-                    </div>
-
-
-                    <div class="info-card">
-
-                        <div class="card-heading">
-                            <span class="card-icon">⌁</span>
-                            <span class="card-tag">DEVICE</span>
                         </div>
 
-                        <h3>Wristband Status</h3>
-
-                        <div class="connection-status" id="overviewConnection">
-                            <span class="status-dot" id="overviewStatusDot"></span>
-                            <span id="overviewConnectionText">Not connected</span>
+                        <div class="live-empty" id="liveEmpty">
+                            <span class="live-empty-icon" aria-hidden="true">✳</span>
+                            <div>
+                                <strong data-ui="EMPTY_LIVE_TITLE">Waiting for the first gesture</strong>
+                                <p data-ui="EMPTY_LIVE_BODY">When the wristband recognises a gesture, its name and message will appear here.</p>
+                            </div>
                         </div>
 
-                        <p id="overviewConnectionDetail">ESP32 connection status.</p>
+                        <div class="live-actions">
+                            <button type="button" class="action-button primary live-action" id="speakButton" disabled>
+                                <span aria-hidden="true">▶</span>
+                                <span data-ui="SPEAK">Speak</span>
+                            </button>
 
-                        <a href="#device" class="text-link">
-                            Connect device →
-                        </a>
+                            <button type="button" class="action-button live-action" id="copyMessageButton" disabled>
+                                <span aria-hidden="true">⧉</span>
+                                <span data-ui="COPY_MESSAGE">Copy message</span>
+                            </button>
+
+                            <span class="copy-feedback" id="copyFeedback" role="status" aria-live="polite"></span>
+                        </div>
 
                     </div>
 
                 </section>
 
 
-                <!-- Gesture Recognition -->
-                <section class="gesture-section">
+                <!-- 2. Device and system status -->
+                <section class="overview-block" aria-labelledby="systemStatusTitle">
 
-                    <div class="section-header">
-
+                    <div class="overview-block-header">
                         <div>
-                            <p class="section-label">LIVE COMMUNICATION</p>
-                            <h2>Gesture recognition</h2>
+                            <h2 id="systemStatusTitle" data-ui="SYSTEM_STATUS">Device and system status</h2>
+                        </div>
+                        <p class="overview-meta" id="overviewLastUpdate" hidden></p>
+                    </div>
+
+                    <div class="system-status-grid">
+
+                        <div class="system-tile">
+                            <div class="system-tile-head">
+                                <span data-ui="DEVICE_CONNECTION">Device connection</span>
+                                <span class="status-dot" id="overviewStatusDot"></span>
+                            </div>
+                            <strong id="overviewConnectionText">Disconnected</strong>
+                            <p id="overviewConnectionDetail">Enter the wristband IP address and connect to begin receiving data.</p>
                         </div>
 
-                        <span class="live-indicator" id="liveIndicator">
-                            <span class="status-dot" id="liveStatusDot"></span>
-                            <span id="liveStatusText">Awaiting input</span>
-                        </span>
+                        <div class="system-tile">
+                            <div class="system-tile-head">
+                                <span data-ui="GESTURE_RECOGNITION">Gesture recognition</span>
+                                <span class="status-dot" id="systemRecognitionDot"></span>
+                            </div>
+                            <strong id="systemRecognitionText">Unavailable</strong>
+                            <p id="systemRecognitionDetail">Connect the wristband to start recognition.</p>
+                        </div>
+
+                        <div class="system-tile">
+                            <div class="system-tile-head">
+                                <span data-ui="TEXT_TO_SPEECH">Text-to-speech</span>
+                                <span class="status-dot" id="systemSpeechDot"></span>
+                            </div>
+                            <strong id="systemSpeechText">Checking installed voices…</strong>
+                            <p id="systemSpeechDetail">Checking installed voices…</p>
+                        </div>
+
+                        <div class="system-tile">
+                            <div class="system-tile-head">
+                                <span data-ui="PREFERRED_LANGUAGE">Preferred language</span>
+                            </div>
+                            <strong id="systemLanguageText">English</strong>
+                            <p id="systemLanguageDetail">Used for displayed and spoken messages.</p>
+                        </div>
 
                     </div>
 
+                </section>
 
-                    <div class="gesture-display" id="gestureDisplay">
 
-                        <div class="gesture-number">
-                            <span>LAST DETECTED GESTURE</span>
-                            <h2 id="lastGesture">--</h2>
+                <!-- 3. Recent communication activity -->
+                <section class="overview-block" aria-labelledby="recentActivityTitle">
+
+                    <div class="overview-block-header">
+                        <div>
+                            <h2 id="recentActivityTitle" data-ui="RECENT_ACTIVITY">Recent communication</h2>
                         </div>
+                        <button type="button" class="text-action" id="viewHistoryButton" data-ui="VIEW_ALL_HISTORY">View all history</button>
+                    </div>
 
-                        <div class="gesture-message">
-                            <p>COMMUNICATION OUTPUT</p>
-                            <h3 id="communicationText">Waiting for a gesture...</h3>
-                            <span id="gestureDetail">
-                                The identified sentence will appear here.
+                    <ul class="activity-list" id="recentActivityList"></ul>
+
+                    <p class="empty-state" id="recentActivityEmpty" data-ui="RECENT_ACTIVITY_EMPTY">No communication events yet. Recognised gestures will appear here.</p>
+
+                </section>
+
+
+                <!-- 4. Gesture reference -->
+                <section class="overview-block" aria-labelledby="gestureReferenceTitle">
+
+                    <div class="overview-block-header">
+                        <div>
+                            <h2 id="gestureReferenceTitle" data-ui="GESTURE_REFERENCE">Gesture reference</h2>
+                            <p class="overview-intro" data-ui="GESTURE_REFERENCE_INTRO">Five wrist movements make up the THUNA vocabulary.</p>
+                        </div>
+                        <a href="#gestures" class="text-action overview-page-link" data-ui="OPEN_GESTURE_LIBRARY">Open gesture library</a>
+                    </div>
+
+                    <div class="reference-grid">
+
+                        <article class="reference-card">
+                            <h3 data-gesture-label="YES">YES</h3>
+                            <p data-gesture-description="YES">Wrist movement representing agreement.</p>
+                            <div class="reference-message">
+                                <span data-ui="COMMUNICATION_MESSAGE">Communication message</span>
+                                <strong data-gesture-message="YES">YES</strong>
+                            </div>
+                        </article>
+
+                        <article class="reference-card">
+                            <h3 data-gesture-label="NO">NO</h3>
+                            <p data-gesture-description="NO">Side-to-side wrist movement representing disagreement.</p>
+                            <div class="reference-message">
+                                <span data-ui="COMMUNICATION_MESSAGE">Communication message</span>
+                                <strong data-gesture-message="NO">NO</strong>
+                            </div>
+                        </article>
+
+                        <article class="reference-card">
+                            <h3 data-gesture-label="FOOD">FOOD</h3>
+                            <p data-gesture-description="FOOD">Two to four quick repeated up-and-down wrist movements (three is the natural target).</p>
+                            <div class="reference-message">
+                                <span data-ui="COMMUNICATION_MESSAGE">Communication message</span>
+                                <strong data-gesture-message="FOOD">I NEED FOOD</strong>
+                            </div>
+                        </article>
+
+                        <article class="reference-card">
+                            <h3 data-gesture-label="WASHROOM">WASHROOM</h3>
+                            <p data-gesture-description="WASHROOM">One complete circular wrist movement.</p>
+                            <div class="reference-message">
+                                <span data-ui="COMMUNICATION_MESSAGE">Communication message</span>
+                                <strong data-gesture-message="WASHROOM">I NEED TO USE THE WASHROOM</strong>
+                            </div>
+                        </article>
+
+                        <article class="reference-card">
+                            <h3 data-gesture-label="HELP">HELP</h3>
+                            <p data-gesture-description="HELP">Two distinct gentle wrist taps.</p>
+                            <div class="reference-message">
+                                <span data-ui="COMMUNICATION_MESSAGE">Communication message</span>
+                                <strong data-gesture-message="HELP">I NEED HELP</strong>
+                            </div>
+                        </article>
+
+                    </div>
+
+                </section>
+
+
+                <!-- 5. Caregiver quick actions -->
+                <section class="overview-block quick-actions-block" aria-labelledby="quickActionsTitle">
+
+                    <div class="overview-block-header">
+                        <div>
+                            <h2 id="quickActionsTitle" data-ui="QUICK_ACTIONS">Caregiver quick actions</h2>
+                            <p class="overview-intro" data-ui="QUICK_ACTIONS_INTRO">Jump to the settings and records you use most.</p>
+                        </div>
+                    </div>
+
+                    <div class="quick-action-grid">
+
+                        <a href="#device" class="quick-action overview-page-link">
+                            <span class="quick-action-icon" aria-hidden="true">◉</span>
+                            <span class="quick-action-copy">
+                                <strong data-ui="ACTION_DEVICE">Device connection</strong>
+                                <small data-ui="ACTION_DEVICE_DETAIL">Connect or troubleshoot the wristband.</small>
                             </span>
-                        </div>
+                            <span class="quick-action-open" data-ui="OPEN">Open</span>
+                        </a>
 
-                        <button type="button" class="speech-icon" id="speakButton" aria-label="Speak last message" title="Speak last message">
-                            ♪
+                        <a href="#gestures" class="quick-action overview-page-link">
+                            <span class="quick-action-icon" aria-hidden="true">↝</span>
+                            <span class="quick-action-copy">
+                                <strong data-ui="ACTION_GESTURES">Gesture library</strong>
+                                <small data-ui="ACTION_GESTURES_DETAIL">Review movements and messages.</small>
+                            </span>
+                            <span class="quick-action-open" data-ui="OPEN">Open</span>
+                        </a>
+
+                        <button type="button" class="quick-action" id="quickHistoryButton">
+                            <span class="quick-action-icon" aria-hidden="true">☷</span>
+                            <span class="quick-action-copy">
+                                <strong data-ui="ACTION_HISTORY">Communication history</strong>
+                                <small data-ui="ACTION_HISTORY_DETAIL">Review every recorded communication event.</small>
+                            </span>
+                            <span class="quick-action-open" data-ui="OPEN">Open</span>
                         </button>
+
+                        <a href="#profile" class="quick-action overview-page-link">
+                            <span class="quick-action-icon" aria-hidden="true">♙</span>
+                            <span class="quick-action-copy">
+                                <strong data-ui="ACTION_PROFILE">User profile</strong>
+                                <small data-ui="ACTION_PROFILE_DETAIL">Language, theme and communication settings.</small>
+                            </span>
+                            <span class="quick-action-open" data-ui="OPEN">Open</span>
+                        </a>
 
                     </div>
 
@@ -197,6 +344,32 @@
 
             </section>
             <!-- END OVERVIEW PAGE -->
+
+
+            <!-- COMMUNICATION HISTORY DIALOG -->
+            <div class="modal-backdrop" id="historyDialog" hidden>
+                <div class="history-dialog" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+
+                    <div class="history-dialog-header">
+                        <div>
+                            <h2 id="historyTitle" data-ui="HISTORY_TITLE">Communication history</h2>
+                            <p class="overview-intro" data-ui="HISTORY_NOTE">Newest events first. Stored on this computer.</p>
+                        </div>
+                        <button type="button" class="icon-button" id="historyCloseButton" aria-label="Close">×</button>
+                    </div>
+
+                    <ul class="activity-list history-list" id="historyList"></ul>
+
+                    <p class="empty-state" id="historyEmpty" data-ui="HISTORY_EMPTY">No communication events have been recorded yet.</p>
+
+                    <div class="history-dialog-footer">
+                        <span class="copy-feedback" id="historyFeedback" role="status" aria-live="polite"></span>
+                        <button type="button" class="action-button" id="historyClearButton" data-ui="HISTORY_CLEAR">Clear history</button>
+                    </div>
+
+                </div>
+            </div>
+            <!-- END COMMUNICATION HISTORY DIALOG -->
 
 
             <!-- USER PROFILE PAGE -->
@@ -267,11 +440,31 @@
 
                                     <option value="">Select a language</option>
                                     <option value="English">English</option>
-                                    <option value="Malayalam">Malayalam</option>
-                                    <option value="Hindi">Hindi</option>
-                                    <option value="Tamil">Tamil</option>
+                                    <option value="Malayalam">Malayalam (മലയാളം)</option>
+                                    <option value="Hindi">Hindi (हिन्दी)</option>
+                                    <option value="Tamil">Tamil (தமிழ்)</option>
 
                                 </select>
+
+                                <p class="form-hint">
+                                    Used for both the displayed and spoken message.
+                                </p>
+
+                            </div>
+
+
+                            <div class="form-group">
+
+                                <label for="themeSelect">Theme</label>
+
+                                <select id="themeSelect">
+                                    <option value="light">Light</option>
+                                    <option value="dark">Dark</option>
+                                </select>
+
+                                <p class="form-hint">
+                                    Applies immediately and is saved automatically.
+                                </p>
 
                             </div>
 
@@ -287,6 +480,62 @@
                                     placeholder="Add any communication preferences..."
                                     rows="4"
                                 ></textarea>
+
+                            </div>
+
+
+                            <div class="preference-panel">
+
+                                <p class="preference-title">Communication output</p>
+
+                                <p class="form-description">
+                                    Choose how recognised gestures are shown and spoken.
+                                    These settings are saved automatically.
+                                </p>
+
+                                <label class="voice-option">
+                                    <input type="checkbox" id="speechEnabled" checked>
+                                    Speak recognised messages
+                                </label>
+
+                                <label class="voice-option">
+                                    <input type="checkbox" id="textEnabled" checked>
+                                    Show recognised messages as text
+                                </label>
+
+                                <div class="form-group preference-rate">
+                                    <label for="speechRate">
+                                        Speech rate
+                                        <span id="speechRateValue">0.95×</span>
+                                    </label>
+                                    <input
+                                        type="range"
+                                        id="speechRate"
+                                        min="0.5"
+                                        max="2"
+                                        step="0.05"
+                                        value="0.95"
+                                    >
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="voiceSelect">Voice</label>
+                                    <select id="voiceSelect">
+                                        <option value="">Automatic (best available)</option>
+                                    </select>
+                                    <p class="form-hint" id="voiceStatus" role="status" aria-live="polite">
+                                        Checking installed voices…
+                                    </p>
+                                </div>
+
+                                <button type="button" class="action-button small" id="testSpeechButton">
+                                    Test speech
+                                </button>
+
+                                <div class="preference-preview">
+                                    <span id="previewGestureLabel">PREVIEW · FOOD</span>
+                                    <p id="languagePreview" lang="en-IN">I NEED FOOD</p>
+                                </div>
 
                             </div>
 
@@ -347,11 +596,11 @@
                         <h2>Gesture library</h2>
                     </div>
 
-                    <span class="library-count">3 gestures</span>
+                    <span class="library-count">5 gestures</span>
                 </div>
 
                 <p class="library-intro">
-                    Three simple wrist movements form the core THUNA vocabulary.
+                    Five simple wrist movements form the core THUNA vocabulary.
                     Each gesture maps to a clear, spoken communication message.
                 </p>
 
@@ -368,13 +617,13 @@
                             </svg>
                         </div>
 
-                        <h3>YES</h3>
+                        <h3 data-gesture-label="YES">YES</h3>
 
-                        <p>Wrist movement representing agreement.</p>
+                        <p data-gesture-description="YES">Wrist movement representing agreement.</p>
 
                         <div class="gesture-message-chip">
                             <span>Communication message</span>
-                            <strong>YES</strong>
+                            <strong data-gesture-message="YES">YES</strong>
                         </div>
                     </article>
 
@@ -389,13 +638,13 @@
                             </svg>
                         </div>
 
-                        <h3>NO</h3>
+                        <h3 data-gesture-label="NO">NO</h3>
 
-                        <p>Side-to-side wrist movement representing disagreement.</p>
+                        <p data-gesture-description="NO">Side-to-side wrist movement representing disagreement.</p>
 
                         <div class="gesture-message-chip">
                             <span>Communication message</span>
-                            <strong>NO</strong>
+                            <strong data-gesture-message="NO">NO</strong>
                         </div>
                     </article>
 
@@ -404,20 +653,19 @@
 
                         <div class="gesture-illustration" aria-hidden="true">
                             <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path d="M56 26a21 21 0 1 0 5 28" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
-                                <path d="M61 45l1 11-11-1" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-                                <path d="M32 51a21 21 0 0 1-7-20" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.35" />
-                                <circle cx="40" cy="40" r="6" stroke="currentColor" stroke-width="3" />
+                                <path d="M40 12v56" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+                                <path d="M40 12l-7 8m7-8 7 8M40 68l-7-8m7 8 7-8" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M22 28h8M22 40h8M22 52h8M50 28h8M50 40h8M50 52h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.45" />
                             </svg>
                         </div>
 
-                        <h3>I NEED FOOD</h3>
+                        <h3 data-gesture-label="FOOD">FOOD</h3>
 
-                        <p>Two complete circular wrist movements.</p>
+                        <p data-gesture-description="FOOD">Two to four quick repeated up-and-down wrist movements (three is the natural target).</p>
 
                         <div class="gesture-message-chip">
                             <span>Communication message</span>
-                            <strong>I NEED FOOD</strong>
+                            <strong data-gesture-message="FOOD">I NEED FOOD</strong>
                         </div>
                     </article>
 
@@ -432,13 +680,13 @@
                             </svg>
                         </div>
 
-                        <h3>I WANT TO GO TO THE WASHROOM</h3>
+                        <h3 data-gesture-label="WASHROOM">WASHROOM</h3>
 
-                        <p>One complete circular wrist movement.</p>
+                        <p data-gesture-description="WASHROOM">One complete circular wrist movement.</p>
 
                         <div class="gesture-message-chip">
                             <span>Communication message</span>
-                            <strong>I WANT TO GO TO THE WASHROOM</strong>
+                            <strong data-gesture-message="WASHROOM">I NEED TO USE THE WASHROOM</strong>
                         </div>
                     </article>
 
@@ -452,13 +700,13 @@
                             </svg>
                         </div>
 
-                        <h3>I NEED HELP</h3>
+                        <h3 data-gesture-label="HELP">HELP</h3>
 
-                        <p>Two distinct gentle wrist taps.</p>
+                        <p data-gesture-description="HELP">Two distinct gentle wrist taps.</p>
 
                         <div class="gesture-message-chip">
                             <span>Communication message</span>
-                            <strong>I NEED HELP</strong>
+                            <strong data-gesture-message="HELP">I NEED HELP</strong>
                         </div>
                     </article>
 
@@ -549,8 +797,6 @@
                             ESP32 wristband. Every session keeps its timestamps and
                             is saved to the local gesture dataset for YES, NO, FOOD,
                             I WANT TO GO TO THE WASHROOM, HELP and UNCLEAR tuning.
-                            FOOD trials also store the detected circle direction and
-                            circle count.
                         </p>
 
                         <div class="live-sensor-grid" aria-live="off">
@@ -585,7 +831,7 @@
                             <select id="labGestureLabel">
                                 <option value="YES">YES</option>
                                 <option value="NO">NO</option>
-                                <option value="FOOD">FOOD</option>
+                                <option value="FOOD">I NEED FOOD</option>
                                 <option value="WASHROOM">I WANT TO GO TO THE WASHROOM</option>
                                 <option value="HELP">HELP</option>
                                 <option value="UNCLEAR">UNCLEAR</option>
@@ -712,7 +958,8 @@
                         <h3>Voice output</h3>
 
                         <p>
-                            Control spoken feedback for recognised gestures.
+                            Speak recognised messages using the language and voice
+                            selected in the user profile.
                         </p>
 
                         <label class="voice-option">
@@ -749,6 +996,15 @@
     <script src="recognition/gestureProfiles.js"></script>
     <script src="recognition/experimentalPlaneComparison.js"></script>
     <script src="recognition/validationModel.js"></script>
+    <script src="messages/en.js"></script>
+    <script src="messages/ml.js"></script>
+    <script src="messages/hi.js"></script>
+    <script src="messages/ta.js"></script>
+    <script src="messages/index.js"></script>
+    <script src="recognition/liveOutput.js"></script>
+    <script src="recognition/communicationHistory.js"></script>
+    <script src="recognition/speech.js"></script>
+    <script src="recognition/communicationPreferences.js"></script>
     <script src="script.js"></script>
 </body>
 </html>

@@ -71,8 +71,10 @@ function assertCompleteRecording(recording, expected) {
         expected[lastIndex].timestamp - expected[0].timestamp
     );
     assert.equal(recording.durationMs, expected[lastIndex].timestamp - expected[0].timestamp);
-    assert.equal(recording.foodDirection, 'anticlockwise');
-    assert.equal(recording.foodCircleCount, 2);
+    assert.equal(Object.prototype.hasOwnProperty.call(recording, 'foodDirection'), false,
+        'obsolete FOOD metadata must not be stored');
+    assert.equal(Object.prototype.hasOwnProperty.call(recording, 'foodCircleCount'), false,
+        'obsolete FOOD metadata must not be stored');
 }
 
 function roundTrip(format) {
@@ -87,9 +89,7 @@ function roundTrip(format) {
     const recording = storage.buildRecording('FOOD', expected, {
         source: 'esp32',
         endpoint: 'http://192.168.1.50/sensor',
-        startedAt: new Date().toISOString(),
-        foodDirection: 'anticlockwise',
-        foodCircleCount: 2
+        startedAt: new Date().toISOString()
     });
 
     assertCompleteRecording(recording, expected);

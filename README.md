@@ -32,7 +32,7 @@ The application is designed around caregiver-assisted operation, with gesture-to
 |---|---|---|
 | YES | Up-and-down movement | Agreement |
 | NO | Side-to-side movement | Disagreement |
-| FOOD | Exactly two complete circles in the same direction | I need food |
+| FOOD | Two to four repeated quick up-and-down movements | I need food |
 | WASHROOM | Exactly one complete circle | I want to go to the washroom |
 | HELP | Two distinct gentle wrist taps | I need help |
 
@@ -40,17 +40,28 @@ The internal dataset identifier for the washroom gesture remains `WASHROOM`
 (recording filenames and stored labels); the interface displays
 "I WANT TO GO TO THE WASHROOM".
 
-FOOD and WASHROOM reuse the same circular-motion analysis and differ only by
-the number of completed turns. Mixed-direction FOOD pairs and extra partial
-arcs are rejected. HELP requires two short gyro bursts separated by a bounded
-quiet gap and only applies when the wrist does not swing far.
+FOOD and YES both use vertical pitch movement, so they are separated by
+pattern, speed and dominance rather than direction. YES accepts 2-3.5 slower
+nod cycles; FOOD accepts a tolerant 2-4 cycle band (the central target is
+2.5-3.5) inside a faster cycle-duration band. FOOD is not judged on cycle count
+alone: speed, rhythm, amplitude consistency, pitch dominance, duration,
+strength and a combined confidence score all contribute. A slower movement is
+left to YES, while clearly incomplete, irregular, noisy or unrelated fast
+patterns are rejected instead of being forced into one label. WASHROOM uses the
+separate one-turn circular analysis. HELP requires two short gyro bursts
+separated by a bounded quiet gap and only applies when the wrist does not swing
+far.
 
-> **Note:** The five gestures are implemented in software and covered by
-> automated tests, but FOOD vs WASHROOM separation and the HELP tap pattern
-> still need validation with recordings from the physical wristband. An
-> unfinished two-circle FOOD attempt can currently look like an intentional
-> WASHROOM, so do not claim reliable five-gesture recognition until hardware
-> trials have been collected and reviewed.
+The internal gesture identifier, recording label and recognition output remain
+`FOOD`. The interface and text-to-speech message remain "I NEED FOOD".
+
+> **Note:** The gestures are implemented in software and covered by automated
+> tests, but the FOOD thresholds are provisional. They were derived from the
+> first real FOOD trials recorded on 2026-12-10 plus the existing YES
+> recordings, and they still need validation with more people and the physical
+> wristband. The old circular FOOD recordings were removed and were not
+> converted into the new movement. Do not claim real-world FOOD accuracy until
+> the hardware trials have been collected and reviewed.
 
 ### Data-driven gesture analysis
 
@@ -262,13 +273,147 @@ behave the same way. Before relying on the new gestures:
 3. Connect from the desktop app and confirm the status changes to **Connected**
    only after `/health` and `/sensor` both return valid data.
 4. Record several YES, NO, FOOD, WASHROOM, and HELP trials. Check the recorded
-   JSON/CSV files keep timestamps and that FOOD files include the detected
-   direction and circle count.
+   JSON/CSV files keep timestamps and that every label appears in the dataset.
 5. Unplug the ESP32 or leave its Wi-Fi range, then confirm the app reports
    **Connection lost** and recovers after the board returns.
-6. Compare FOOD and WASHROOM trials from the same person. If an unfinished
-   two-circle FOOD attempt is accepted as WASHROOM, treat the pair as not yet
-   reliable and adjust the movement vocabulary rather than only the thresholds.
+6. Record FOOD and YES trials from the same person back to back. If either
+   movement is accepted as the other too often, treat FOOD as not yet reliable
+   and re-tune `FOOD_*` in `recognition/config.js` with the new real recordings.
+   Do not conclude that FOOD works from simulator data alone.
+
+### Collecting real FOOD and YES recordings
+
+1. Connect the ESP32 wristband and open the **Live Recording Session**.
+2. Select `YES`, start recording, and perform the normal slow up-and-down nod
+   for 2-3 cycles. Stop and save the trial.
+3. Select `I NEED FOOD`, start recording, and perform 2-4 quick up-and-down
+   wrist movements (three is the natural target). Stop and save the trial.
+   Include some trials that are a little slower, faster, weaker or stronger so
+   the tolerance can be checked against real variation.
+4. Repeat each label at least 5-10 times with the same person and sensor
+   orientation, then repeat with other people if possible.
+5. Keep the default JSON format so timestamps and all sensor channels are
+   retained. Do not rename or manually edit the saved files.
+6. Run the validation/report tests and compare YES with FOOD. If saved FOOD
+   trials are frequently recognised as YES (or the reverse), leave the
+   thresholds provisional and re-tune the `FOOD_*` values against the new
+   recordings. Report the confidence score as well as the label.
+
+## Regional Language and Speech Output
+
+THUNA displays and speaks the recognised message in the language selected under
+**User Profile → Preferred language**. Gesture identifiers and the recognition
+pipeline are unchanged; only the displayed/spoken text is translated.
+
+Translation packs live in `messages/` (`en.js`, `ml.js`, `hi.js`, `ta.js`) and
+are resolved by `messages/index.js`. Each pack contains short gesture labels
+(for the "last detected gesture" line), full communication messages, physical
+movement descriptions (gesture library), status strings and the test-speech
+text. Unknown gesture IDs fall back to English for messages and descriptions,
+and to the raw ID for labels, so adding a gesture cannot blank the live monitor.
+Communication preferences (language, theme, speech on/off, text on/off, rate
+and voice) are stored together in the renderer's local storage under
+`thuna:communication-preferences`, so they survive restarts without resetting
+each other. The Electron security settings are unchanged (`contextIsolation` on,
+`nodeIntegration` off).
+
+| Gesture | English label | Malayalam label | Hindi label | Tamil label |
+|---|---|---|---|---|
+| YES | YES | അതെ | हाँ | ஆம் |
+| NO | NO | ഇല്ല | नहीं | இல்லை |
+| FOOD | FOOD | ഭക്ഷണം | खाना | உணவு |
+| WASHROOM | WASHROOM | ശൗചാലയം | शौचालय | கழிப்பறை |
+| HELP | HELP | സഹായം | मदद | உதவி |
+
+| Gesture | English message | Malayalam message | Hindi message | Tamil message |
+|---|---|---|---|---|
+| YES | YES | അതെ | हाँ | ஆம் |
+| NO | NO | ഇല്ല | नहीं | இல்லை |
+| FOOD | I NEED FOOD | എനിക്ക് ഭക്ഷണം വേണം | मुझे खाना चाहिए | எனக்கு உணவு வேண்டும் |
+| WASHROOM | I NEED TO USE THE WASHROOM | എനിക്ക് ശൗചാലയത്തിൽ പോകണം | मुझे शौचालय जाना है | எனக்கு கழிப்பறைக்குச் செல்ல வேண்டும் |
+| HELP | I NEED HELP | എനിക്ക് സഹായം വേണം | मुझे मदद चाहिए | எனக்கு உதவி வேண்டும் |
+
+| Gesture | English movement description | Malayalam movement description | Hindi movement description | Tamil movement description |
+|---|---|---|---|---|
+| YES | Wrist movement representing agreement. | കൈത്തണ്ട മുകളിലേക്കും താഴേക്കും ചലിപ്പിക്കുമ്പോൾ യോജിപ്പ് അറിയിക്കുന്നു. | सहमति के लिए कलाई को ऊपर-नीचे हिलाएँ। | ஒப்புதலைக் காட்ட கைமணிக்கட்டை மேலும் கீழும் அசைக்கவும். |
+| NO | Side-to-side wrist movement representing disagreement. | കൈത്തണ്ട ഇടത്തോട്ടും വലത്തോട്ടും ചലിപ്പിക്കുമ്പോൾ വിയോജിപ്പ് അറിയിക്കുന്നു. | असहमति के लिए कलाई को दाएँ-बाएँ हिलाएँ। | மறுப்பைக் காட்ட கைமணிக்கட்டை இடமிருந்து வலமாக அசைக்கவும். |
+| FOOD | Two to four quick repeated up-and-down wrist movements (three is the natural target). | രണ്ട് മുതൽ നാല് വരെ വേഗത്തിലുള്ള മുകളിലേക്കും താഴേക്കുമുള്ള കൈത്തണ്ട ചലനങ്ങൾ (മൂന്ന് സ്വാഭാവിക ലക്ഷ്യം). | दो से चार बार तेज़ी से कलाई को ऊपर-नीचे हिलाएँ (तीन बार सबसे स्वाभाविक है)। | இரண்டு முதல் நான்கு முறை வேகமாக கைமணிக்கட்டை மேலும் கீழும் அசைக்கவும் (மூன்று முறை இயல்பானது). |
+| WASHROOM | One complete circular wrist movement. | ഒരു പൂർണ്ണ വൃത്താകൃതിയിലുള്ള കൈത്തണ്ട ചലനം. | कलाई से एक पूरा गोल घेरा बनाएँ। | கைமணிக்கட்டால் ஒரு முழு வட்டமாக அசைக்கவும். |
+| HELP | Two distinct gentle wrist taps. | രണ്ട് വ്യക്തമായ ലഘുവായ കൈത്തണ്ട തട്ടുകൾ. | कलाई से दो हल्की और स्पष्ट थपकियाँ दें। | கைமணிக்கட்டால் இரண்டு தெளிவான மெதுவான தட்டல்கள். |
+
+When a gesture is recognised, the Overview uses the translated short label in
+"Last detected gesture" and the translated full message in "Communication
+output"; both always use the same selected language. The User Profile preview
+and every gesture-library card (name, movement description and communication
+message) use that same language pack. Changing the language also re-renders any
+gesture that is already on screen, as well as the waiting and rejected-movement
+status text, without waiting for the next gesture. Native-speaker review is
+recommended before treating the regional copy as final production text.
+
+## Light and Dark Themes
+
+**User Profile → Theme** offers exactly two options, **Light** and **Dark**.
+The choice applies immediately to the sidebar, every page, cards, forms,
+buttons, live communication panel, gesture library and recording report. It is
+saved with the other communication preferences and restored on the next launch
+without a restart. Changing the theme never changes the selected language,
+speech settings, rate or voice.
+
+- **Light**: pure white canvas and cards, dark green/charcoal text, light grey
+  borders and green accents.
+- **Dark**: black canvas, `#121212` charcoal cards, white primary text, muted
+  grey secondary text and aqua/cyan accents for interactive elements.
+
+Themes are implemented with CSS custom properties in `style.css`. The light
+palette lives on `:root` and the dark overrides on `:root[data-theme="dark"]`.
+A small inline script in `index.html` applies the saved theme before the first
+paint so the application does not flash the wrong colours.
+
+### Manual theme check
+
+1. Open **User Profile** and switch **Theme** between **Light** and **Dark**.
+   Confirm the change is immediate on the current page, the sidebar, the form
+   controls, the preview panel and the notification/save button.
+2. Switch to **Dark**, choose Malayalam, change the speech rate, then restart
+   THUNA with `npm.cmd start`. Confirm Dark is restored, Malayalam is still
+   selected and the speech rate is unchanged.
+3. Recognise a gesture, switch themes, and confirm the "Last detected gesture"
+   and "Communication output" text remain visible and readable.
+4. Visit the Overview, Device and Gesture library pages plus the recording
+   report and confirm no white light-theme panels remain in Dark mode.
+
+Speech uses the browser/Electron **Web Speech API** with BCP-47 tags
+(`en-IN`, `ml-IN`, `hi-IN`, `ta-IN`). Voices come from the operating system;
+THUNA never uses a cloud service or an unrelated voice. If no voice matches the
+selected language, THUNA shows a warning and leaves the text message visible
+instead of speaking with the wrong language. Repeated gestures cancel the
+previous utterance so speech does not overlap.
+
+### Windows: install and test Malayalam speech
+
+1. Open **Settings → Time & Language → Language & region**.
+2. Add **Malayalam** as a language (or open its options if already installed).
+3. Under **Language options**, install the **Speech** pack. Windows may require
+   a restart or sign-out before the voice appears to applications.
+4. Start THUNA with `npm.cmd start` (PowerShell blocks `npm.ps1` on some
+   machines).
+5. Open **User Profile**, choose **Malayalam (മലയാളം)** and confirm the preview
+   label changes to **ഭക്ഷണം** and the preview message changes to
+   `എനിക്ക് ഭക്ഷണം വേണം`. Open **Gesture library** and confirm all five cards
+   show Malayalam names, movement descriptions and messages, with no English
+   left in the translated content.
+6. Wait for the voice list to populate, then press **Test speech**. If the list
+   is empty, the warning shows the exact missing `ml-IN` voice and the text
+   preview still works.
+7. Recognise a gesture (or use the live recording/classifier checks) and confirm
+   the Overview **Last detected gesture** label is Malayalam (for example
+   **ഭക്ഷണം**), the communication message is Malayalam, and the message is
+   spoken once. Change the speech rate and confirm the next message uses the
+   new rate.
+
+Availability of Malayalam, Hindi and Tamil voices depends on the Windows
+version and installed speech packs. The English fallback text is always
+available, even when speech is unavailable.
 
 ## Development Status
 
@@ -281,13 +426,16 @@ behave the same way. Before relying on the new gestures:
 | ESP32 connection diagnostics | Implemented |
 | Desktop application interface | Developed |
 | Initial gesture recognition | Implemented for YES and NO |
-| Circular gesture recognition | Implemented for FOOD and WASHROOM (pending hardware validation) |
+| Two-to-four repeat vertical FOOD recognition | Implemented for FOOD (tolerant cycle band, provisional, pending hardware validation) |
+| Circular gesture recognition | Implemented for WASHROOM (pending hardware validation) |
 | Tap gesture recognition | Implemented for HELP (pending hardware validation) |
 | Live recording session | Implemented |
 | Text-to-speech | Implemented |
+| Regional language support (English, Malayalam, Hindi, Tamil) | Implemented |
+| Per-language speech configuration and voice selection | Implemented |
 | Caregiver-based personalisation | Planned |
 | Local gesture history | Planned |
-| Regional language support, including Malayalam | Planned |
+| Regional language support, including Malayalam | Implemented |
 
 The prototype is currently being refined, with further testing required to improve gesture recognition consistency and overall application responsiveness.
 
@@ -303,7 +451,7 @@ The upcoming development phase will focus on:
 - Developing personalised gesture calibration.
 - Implementing local storage for recognised gesture history.
 - Improving text-to-speech responsiveness.
-- Introducing regional language support, including Malayalam.
+- Expanding caregiver customisation of gesture messages.
 - Improving the overall desktop application experience.
 
 ## Project Repository
