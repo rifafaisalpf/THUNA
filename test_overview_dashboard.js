@@ -75,6 +75,25 @@ assert.ok(html.includes('id="historyDialog"'), 'history dialog exists');
 assert.ok(html.includes('recognition/communicationHistory.js'),
     'history module is loaded before the dashboard script');
 
+// Decluttering guards: the sidebar keeps only navigation and the live panel
+// remains the dominant first section.
+assert.ok(!html.includes('class="help-card"'),
+    'the decorative sidebar help card is not present');
+assert.match(html, /<div class="profile-avatar">T<\/div>/,
+    'the topbar avatar starts as the default profile initial');
+assert.ok(html.includes('The interface stays in English'),
+    'the language setting explains that the interface stays English');
+assert.ok(!/Malayalam \(/.test(html) && !/Tamil \(/.test(html),
+    'language names are shown in English only');
+
+const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+assert.match(css, /\.live-result \.gesture-message h3\s*\{[^}]*font-size:\s*clamp\(26px/,
+    'the communication message is the largest live-panel text');
+assert.match(css, /\.system-status-grid\s*\{[^}]*gap:\s*0;/,
+    'the system status is presented as one compact surface');
+assert.match(css, /@media \(max-width: 1200px\)/,
+    'the dashboard adapts to smaller desktop windows');
+
 // ---- Overview interface translations -----------------------------------
 
 const englishUi = messages.packs.en.ui;
@@ -214,8 +233,8 @@ assert.ok(/speakText\(messageForResult\(lastResult\), \{ force: true \}\)/.test(
 assert.ok(/navigator\.clipboard/.test(script) && /copyCurrentMessage/.test(script),
     'the Copy button uses the clipboard');
 assert.ok(/getUiText/.test(script) && /applyUiText/.test(script),
-    'Overview interface text follows the selected language');
+    'Overview interface text is populated from the English interface pack');
 assert.ok(/preferences\.language/.test(script),
-    'recognised output uses the preferred language');
+    'recognised output uses the preferred communication language');
 
 console.log('Overview dashboard, translations, history and wiring checks passed.');

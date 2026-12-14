@@ -10,6 +10,11 @@
     const EMPTY_LABEL = '--';
     const UNRECOGNISED_LABEL = '\u2014';
 
+    // The dashboard interface stays in English. Only the communication
+    // sentence for a recognised gesture follows the selected language.
+    const UI_LANGUAGE = 'en';
+    const UI_LANG_TAG = 'en-IN';
+
     function languageMeta(value) {
         if (messagesModule && typeof messagesModule.getLanguage === 'function') {
             return messagesModule.getLanguage(value);
@@ -17,47 +22,59 @@
         return { code: 'en', bcp47: 'en-IN' };
     }
 
-    function statusText(key, language, fallback) {
+    function statusText(key, fallback) {
         if (messagesModule && typeof messagesModule.getStatus === 'function') {
-            const translated = messagesModule.getStatus(key, language);
-            if (translated) return translated;
+            const label = messagesModule.getStatus(key, UI_LANGUAGE);
+            if (label) return label;
         }
         return fallback;
     }
 
-    function labelFor(gestureId, language) {
+    function labelFor(gestureId) {
         if (messagesModule && typeof messagesModule.getLabel === 'function') {
-            return messagesModule.getLabel(gestureId, language);
+            return messagesModule.getLabel(gestureId, UI_LANGUAGE);
         }
         return String(gestureId || '');
     }
 
+    function overrideFor(gestureId, overrides) {
+        if (!gestureId || !overrides || typeof overrides !== 'object') return '';
+        const value = overrides[gestureId];
+        return typeof value === 'string' ? value.trim() : '';
+    }
+
     /**
-     * Full communication sentence for a recognition result. Unknown gesture
-     * IDs keep whatever message the classifier produced instead of showing
+     * Full communication sentence for a recognition result. A caregiver's
+     * custom message (passed as an overrides map keyed by canonical gesture
+     * ID) wins over the translated built-in sentence. Unknown gesture IDs keep
+     * whatever message the classifier produced instead of showing
      * "Message unavailable".
      */
-    function communicationMessage(result, language) {
+    function communicationMessage(result, language, overrides) {
         if (!result) return '';
         if (result.gesture && messagesModule) {
             if (typeof messagesModule.hasMessage === 'function' &&
                 !messagesModule.hasMessage(result.gesture)) {
                 return result.message || '';
             }
-            return messagesModule.getMessage(result.gesture, language);
+            return overrideFor(result.gesture, overrides) ||
+                messagesModule.getMessage(result.gesture, language);
         }
-        return result.message || '';
+        return overrideFor(result.gesture, overrides) || result.message || '';
     }
 
     /**
      * Build the live panel text from canonical recognition data. Nothing is
      * cached: callers invoke this again whenever the language changes, so an
-     * already displayed gesture is re-rendered in the new language.
+     * already displayed gesture is re-rendered in the new language. Movement
+     * names and status notices stay English; the communication message is the
+     * only translated string.
      */
     function buildLiveOutput(options) {
         const opts = options || {};
         const result = opts.result || null;
         const language = opts.language;
+        const overrides = opts.overrides;
         const textEnabled = opts.textEnabled !== false;
         const meta = languageMeta(language);
 
@@ -68,10 +85,11 @@
                 ignored: false,
                 language: meta.code,
                 lang: meta.bcp47,
+                labelLang: UI_LANG_TAG,
+                textLang: UI_LANG_TAG,
                 gestureLabel: EMPTY_LABEL,
                 communicationText: statusText(
                     'WAITING',
-                    language,
                     'Waiting for a gesture...'
                 ),
                 message: ''
@@ -80,18 +98,22 @@
 
         const recognized = Boolean(result.recognized);
         const gestureLabel = recognized && result.gesture
-            ? labelFor(result.gesture, language)
+            ? labelFor(result.gesture)
             : UNRECOGNISED_LABEL;
 
         let communicationText;
+        let textLang = UI_LANG_TAG;
         if (recognized) {
-            communicationText = textEnabled
-                ? communicationMessage(result, language)
-                : statusText('TEXT_DISABLED', language, 'Text output is turned off');
+            if (textEnabled) {
+                communicationText = communicationMessage(result, language, overrides);
+                textLang = meta.bcp47;
+            } else {
+                communicationText = statusText('TEXT_DISABLED', 'Text output is turned off');
+            }
         } else {
             communicationText = result.ignored
-                ? statusText('IGNORED', language, 'Movement ignored')
-                : statusText('NOT_RECOGNISED', language, 'Gesture not clear');
+                ? statusText('IGNORED', 'Movement ignored')
+                : statusText('NOT_RECOGNISED', 'Gesture not clear');
         }
 
         return Object.freeze({
@@ -100,15 +122,19 @@
             ignored: Boolean(result.ignored),
             language: meta.code,
             lang: meta.bcp47,
+            labelLang: UI_LANG_TAG,
+            textLang,
             gestureLabel,
             communicationText,
-            message: recognized ? communicationMessage(result, language) : ''
+            message: recognized ? communicationMessage(result, language, overrides) : ''
         });
     }
 
     return Object.freeze({
         EMPTY_LABEL,
         UNRECOGNISED_LABEL,
+        UI_LANGUAGE,
+        UI_LANG_TAG,
         buildLiveOutput,
         communicationMessage
     });

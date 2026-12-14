@@ -57,10 +57,24 @@ document.querySelectorAll('a[href="#profile"], a[href="#device"], a[href="#gestu
 
 const profileForm = document.getElementById("profileForm");
 
+// The topbar avatar shows the user's initial, matching the profile preview.
+function profileInitial(name) {
+    const trimmed = String(name === undefined || name === null ? "" : name).trim();
+    if (!trimmed) return "T";
+    // Array.from keeps a multi-code-point first character intact.
+    return Array.from(trimmed)[0].toUpperCase();
+}
+
+function applyProfileAvatar(name) {
+    const avatar = document.querySelector(".profile-avatar");
+    if (!avatar) return;
+    avatar.textContent = profileInitial(name);
+}
+
 function displayProfile(user) {
     document.getElementById("previewName").textContent = user.name;
-    document.getElementById("previewAvatar").textContent =
-        user.name.charAt(0).toUpperCase();
+    document.getElementById("previewAvatar").textContent = profileInitial(user.name);
+    applyProfileAvatar(user.name);
 
     document.getElementById("previewAge").textContent =
         user.age + (Number(user.age) === 1 ? " year old" : " years old");
@@ -102,6 +116,7 @@ function loadSavedProfile() {
     const rawProfile = rawThuna || rawLegacy;
 
     if (!rawProfile) {
+        applyProfileAvatar("");
         return;
     }
 
@@ -158,6 +173,7 @@ if (window.thuna) {
     const historyModule = window.thunaCommunicationHistory;
     const speechModule = window.thunaSpeech;
     const preferencesModule = window.thunaCommunicationPreferences;
+    const gestureLibraryModule = window.thunaGestureLibrary;
 
     if (!receiver || !processor || !recorder || !classifier) {
         console.error("THUNA: a recognition module failed to load. Live monitoring is unavailable.");
@@ -167,13 +183,13 @@ if (window.thuna) {
     const byId = (id) => document.getElementById(id);
 
     // Internal identifiers (YES, NO, FOOD, WASHROOM, HELP, UNCLEAR) are kept
-    // in the dataset; only the text shown to the user changes. The translation
-    // packs provide short gesture names as well as full communication messages.
+    // in the dataset; only the communication message changes with language.
+    // Movement names always stay in English, matching the rest of the UI.
     const displayGestureLabel = (label) => {
         const raw = String(label === undefined || label === null ? "" : label).trim();
         if (messagesModule && typeof messagesModule.hasLabel === "function" &&
             messagesModule.hasLabel(raw)) {
-            return messagesModule.getLabel(raw, preferences.language);
+            return messagesModule.getLabel(raw, UI_LANGUAGE);
         }
         return storage && typeof storage.displayLabel === "function"
             ? storage.displayLabel(raw)
@@ -236,6 +252,15 @@ if (window.thuna) {
         voiceStatus: byId("voiceStatus"),
         testSpeechButton: byId("testSpeechButton"),
         themeSelect: byId("themeSelect"),
+        gestureLibraryCount: byId("gestureLibraryCount"),
+        gestureAssignmentForm: byId("gestureAssignmentForm"),
+        gestureAssignmentSelect: byId("gestureAssignmentSelect"),
+        gestureAssignmentInput: byId("gestureAssignmentInput"),
+        gestureAssignmentSave: byId("gestureAssignmentSave"),
+        gestureAssignmentRemove: byId("gestureAssignmentRemove"),
+        gestureAssignmentFeedback: byId("gestureAssignmentFeedback"),
+        gestureAssignmentList: byId("gestureAssignmentList"),
+        gestureAssignmentEmpty: byId("gestureAssignmentEmpty"),
         languagePreview: byId("languagePreview"),
         previewGestureLabel: byId("previewGestureLabel"),
         labGestureLabel: byId("labGestureLabel"),
@@ -280,6 +305,12 @@ if (window.thuna) {
         Tamil: "ta-IN"
     };
 
+    // The dashboard interface is always English. The selected communication
+    // language only changes the recognised message and the voice used to
+    // speak it.
+    const UI_LANGUAGE = "en";
+    const UI_LOCALE = "en-IN";
+
     const DEFAULT_PREFERENCES = {
         language: "en",
         theme: "light",
@@ -303,6 +334,17 @@ if (window.thuna) {
         : null;
     const historyStore = historyModule
         ? historyModule.createHistory(preferenceStorage)
+        : null;
+
+    // Custom gesture messages are keyed by the canonical IDs the classifier
+    // already supports. This never adds a movement to recognition.
+    const supportedGestures = classifier && classifier.MESSAGES
+        ? Object.keys(classifier.MESSAGES)
+        : undefined;
+    const gestureLibrary = gestureLibraryModule
+        ? gestureLibraryModule.createGestureLibrary(preferenceStorage, {
+            supportedGestures: supportedGestures
+        })
         : null;
 
     let preferences = preferenceStore
@@ -350,21 +392,36 @@ if (window.thuna) {
         return messagesModule.getMessage(gestureId, preferences.language);
     }
 
+    function builtinMessage(gestureId, language) {
+        if (!messagesModule || typeof messagesModule.getMessage !== "function") return "";
+        return messagesModule.getMessage(gestureId, language || preferences.language);
+    }
+
+    /**
+     * The sentence Live Communication, Speak, Copy and history use. A
+     * caregiver-authored message wins; otherwise the translated built-in
+     * message is used.
+     */
+    function resolvedMessage(gestureId, language) {
+        const custom = gestureLibrary ? gestureLibrary.assignment(gestureId) : "";
+        return custom || builtinMessage(gestureId, language);
+    }
+
     function translatedDescription(gestureId) {
         if (!messagesModule || typeof messagesModule.getDescription !== "function") return "";
-        return messagesModule.getDescription(gestureId, preferences.language);
+        return messagesModule.getDescription(gestureId, UI_LANGUAGE);
     }
 
     function translatedStatus(key, fallback) {
         if (!messagesModule || typeof messagesModule.getStatus !== "function") {
             return fallback || "";
         }
-        return messagesModule.getStatus(key, preferences.language) || fallback || "";
+        return messagesModule.getStatus(key, UI_LANGUAGE) || fallback || "";
     }
 
     function uiText(key, fallback) {
         if (messagesModule && typeof messagesModule.getUiText === "function") {
-            return messagesModule.getUiText(key, preferences.language) || fallback || key;
+            return messagesModule.getUiText(key, UI_LANGUAGE) || fallback || key;
         }
         return fallback || key;
     }
@@ -380,16 +437,23 @@ if (window.thuna) {
     }
 
     /**
-     * Translate every element that declares a data-ui key. Overview labels and
-     * status messages follow the preferred language without needing a reload.
+     * Fill every element that declares a data-ui key. Interface labels always
+     * stay English; only generated communication messages use the selected
+     * language.
      */
     function applyUiText() {
-        const meta = currentLanguageMeta();
+        document.documentElement.lang = UI_LANGUAGE;
         document.querySelectorAll("[data-ui]").forEach((element) => {
             const key = element.getAttribute("data-ui");
             const value = uiText(key, element.textContent);
             if (value) element.textContent = value;
-            element.lang = meta.bcp47;
+            element.lang = UI_LANGUAGE;
+        });
+        document.querySelectorAll("[data-ui-placeholder]").forEach((element) => {
+            const key = element.getAttribute("data-ui-placeholder");
+            const value = uiText(key, element.getAttribute("placeholder") || "");
+            if (value) element.setAttribute("placeholder", value);
+            element.lang = UI_LANGUAGE;
         });
         if (ui.historyCloseButton) {
             ui.historyCloseButton.setAttribute("aria-label", uiText("HISTORY_CLOSE", "Close"));
@@ -401,19 +465,18 @@ if (window.thuna) {
         if (!Number.isFinite(value)) return "";
         const date = new Date(value);
         if (Number.isNaN(date.getTime())) return "";
-        const meta = currentLanguageMeta();
         const now = new Date();
         const sameDay = date.getFullYear() === now.getFullYear() &&
             date.getMonth() === now.getMonth() &&
             date.getDate() === now.getDate();
-        const time = date.toLocaleTimeString(meta.bcp47, {
+        const time = date.toLocaleTimeString(UI_LOCALE, {
             hour: "2-digit",
             minute: "2-digit",
             second: "2-digit",
             hour12: false
         });
         if (sameDay) return time;
-        const day = date.toLocaleDateString(meta.bcp47, {
+        const day = date.toLocaleDateString(UI_LOCALE, {
             day: "numeric",
             month: "short"
         });
@@ -436,7 +499,7 @@ if (window.thuna) {
         if (event.status === "recognized") {
             if (event.gesture && messagesModule && typeof messagesModule.hasMessage === "function" &&
                 messagesModule.hasMessage(event.gesture)) {
-                return translatedMessage(event.gesture);
+                return resolvedMessage(event.gesture);
             }
             return event.message || uiText("HISTORY_STATUS_RECOGNISED", "Recognised");
         }
@@ -565,10 +628,9 @@ if (window.thuna) {
 
     function renderLive() {
         const state = liveRecognitionState();
-        const meta = currentLanguageMeta();
         if (ui.liveStatusText) {
             ui.liveStatusText.textContent = uiText(state.key, state.key);
-            ui.liveStatusText.lang = meta.bcp47;
+            ui.liveStatusText.lang = UI_LANGUAGE;
         }
         setDot(ui.liveStatusDot, state.dot);
     }
@@ -666,7 +728,7 @@ if (window.thuna) {
         const write = (element, value) => {
             if (!element) return;
             element.textContent = value;
-            element.lang = meta.bcp47;
+            element.lang = UI_LANGUAGE;
         };
 
         const deviceLabel = connectionText(connectionState);
@@ -689,18 +751,15 @@ if (window.thuna) {
         write(ui.systemSpeechDetail, speech.detail);
         setDot(ui.systemSpeechDot, speech.dot);
 
-        const languageLabel = meta.name === meta.nativeName
-            ? meta.name
-            : `${meta.name} (${meta.nativeName})`;
+        const languageLabel = meta.name;
         write(ui.systemLanguageText, languageLabel);
-        write(ui.systemLanguageDetail, uiText("LANGUAGE_DETAIL", "Used for displayed and spoken messages."));
+        write(ui.systemLanguageDetail, uiText("LANGUAGE_DETAIL", "Used for communication messages and speech. The interface stays in English."));
 
         renderSensorTimestamp();
     }
 
     function renderSensorTimestamp() {
         if (!ui.overviewLastUpdate || !lastSensorAt) return;
-        const meta = currentLanguageMeta();
         const seconds = Math.max(0, Math.round((Date.now() - lastSensorAt) / 1000));
         let relative;
         if (seconds < 5) {
@@ -716,7 +775,7 @@ if (window.thuna) {
         ui.overviewLastUpdate.hidden = false;
         ui.overviewLastUpdate.textContent =
             `${uiText("LAST_SENSOR_UPDATE", "Last sensor update")}: ${relative}`;
-        ui.overviewLastUpdate.lang = meta.bcp47;
+        ui.overviewLastUpdate.lang = UI_LANGUAGE;
     }
 
     function renderConnection(state) {
@@ -846,7 +905,7 @@ if (window.thuna) {
     function setVoiceStatus(message, tone) {
         if (!ui.voiceStatus) return;
         ui.voiceStatus.textContent = message;
-        ui.voiceStatus.lang = currentLanguageMeta().bcp47;
+        ui.voiceStatus.lang = UI_LANGUAGE;
         ui.voiceStatus.classList.toggle("warning", tone === "warning");
         ui.voiceStatus.classList.toggle("success", tone === "success");
     }
@@ -934,11 +993,11 @@ if (window.thuna) {
     function updateLanguagePreview() {
         if (!ui.languagePreview) return;
         const meta = currentLanguageMeta();
-        ui.languagePreview.textContent = translatedMessage("FOOD") || "I NEED FOOD";
+        ui.languagePreview.textContent = resolvedMessage("FOOD") || "I NEED FOOD";
         ui.languagePreview.lang = meta.bcp47;
         if (ui.previewGestureLabel) {
             ui.previewGestureLabel.textContent = `PREVIEW · ${displayGestureLabel("FOOD")}`;
-            ui.previewGestureLabel.lang = meta.bcp47;
+            ui.previewGestureLabel.lang = UI_LANGUAGE;
         }
     }
 
@@ -947,18 +1006,221 @@ if (window.thuna) {
         document.querySelectorAll("[data-gesture-label]").forEach((element) => {
             const gesture = element.getAttribute("data-gesture-label");
             element.textContent = displayGestureLabel(gesture);
-            element.lang = meta.bcp47;
+            element.lang = UI_LANGUAGE;
         });
         document.querySelectorAll("[data-gesture-message]").forEach((element) => {
             const gesture = element.getAttribute("data-gesture-message");
-            element.textContent = translatedMessage(gesture) || gesture;
+            element.textContent = resolvedMessage(gesture) || gesture;
             element.lang = meta.bcp47;
         });
         document.querySelectorAll("[data-gesture-description]").forEach((element) => {
             const gesture = element.getAttribute("data-gesture-description");
             element.textContent = translatedDescription(gesture) || element.textContent;
-            element.lang = meta.bcp47;
+            element.lang = UI_LANGUAGE;
         });
+    }
+
+    function gestureDisplayName(gestureId) {
+        return displayGestureLabel(gestureId) || gestureId;
+    }
+
+    function setGestureFeedback(message, tone) {
+        if (!ui.gestureAssignmentFeedback) return;
+        ui.gestureAssignmentFeedback.textContent = message || "";
+        ui.gestureAssignmentFeedback.lang = UI_LANGUAGE;
+        ui.gestureAssignmentFeedback.classList.toggle("warning", tone === "warning");
+        ui.gestureAssignmentFeedback.classList.toggle("success", tone === "success");
+    }
+
+    function createAssignmentRow(item) {
+        const meta = currentLanguageMeta();
+        const row = document.createElement("li");
+        row.className = "gesture-assignment-row";
+        row.setAttribute("data-gesture", item.gesture);
+
+        const info = document.createElement("div");
+        info.className = "gesture-assignment-info";
+
+        const name = document.createElement("strong");
+        name.className = "gesture-assignment-name";
+        name.textContent = gestureDisplayName(item.gesture);
+        name.lang = UI_LANGUAGE;
+
+        const value = document.createElement("span");
+        value.className = "gesture-assignment-value";
+        value.textContent = item.effective || gestureDisplayName(item.gesture);
+        value.lang = meta.bcp47;
+
+        info.appendChild(name);
+        info.appendChild(value);
+
+        const badge = document.createElement("span");
+        badge.className = "gesture-assignment-badge " +
+            (item.isCustom ? "is-custom" : "is-default");
+        badge.textContent = item.isCustom
+            ? uiText("GESTURE_CUSTOM_BADGE", "Custom")
+            : uiText("GESTURE_DEFAULT_BADGE", "Default");
+        badge.lang = UI_LANGUAGE;
+
+        const actions = document.createElement("div");
+        actions.className = "gesture-assignment-row-actions";
+
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "gesture-row-button";
+        edit.setAttribute("data-assignment-action", "edit");
+        edit.setAttribute("data-gesture", item.gesture);
+        edit.textContent = uiText("GESTURE_EDIT", "Edit");
+        edit.lang = UI_LANGUAGE;
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "gesture-row-button";
+        remove.setAttribute("data-assignment-action", "remove");
+        remove.setAttribute("data-gesture", item.gesture);
+        remove.textContent = uiText("GESTURE_REMOVE_SHORT", "Remove");
+        remove.lang = UI_LANGUAGE;
+        remove.disabled = !item.isCustom;
+
+        actions.appendChild(edit);
+        actions.appendChild(remove);
+
+        row.appendChild(info);
+        row.appendChild(badge);
+        row.appendChild(actions);
+        return row;
+    }
+
+    function syncGestureAssignmentInput() {
+        if (!ui.gestureAssignmentInput || !gestureLibrary) return;
+        const gesture = selectedGestureId();
+        if (!gesture) return;
+
+        const custom = gestureLibrary.assignment(gesture);
+        ui.gestureAssignmentInput.value = custom;
+        ui.gestureAssignmentInput.placeholder = custom
+            ? formatText(uiText("GESTURE_DEFAULT_HINT", "Default: {message}"), {
+                message: builtinMessage(gesture)
+            })
+            : uiText("GESTURE_MESSAGE_PLACEHOLDER", "For example, please bring me some water");
+        ui.gestureAssignmentInput.lang = currentLanguageMeta().bcp47;
+
+        if (ui.gestureAssignmentRemove) {
+            ui.gestureAssignmentRemove.disabled = !custom;
+        }
+    }
+
+    /**
+     * Rebuild the caregiver editor from the persisted assignments. It is
+     * called after a save/removal, after a language change and on startup, so
+     * the movement names stay English and the assigned outputs stay current.
+     */
+    function renderGestureEditor() {
+        if (!gestureLibrary || !ui.gestureAssignmentSelect) return;
+        const previous = ui.gestureAssignmentSelect.value;
+        const supported = gestureLibrary.supported();
+
+        ui.gestureAssignmentSelect.textContent = "";
+        supported.forEach((id) => {
+            const option = document.createElement("option");
+            option.value = id;
+            option.textContent = gestureDisplayName(id);
+            option.lang = UI_LANGUAGE;
+            ui.gestureAssignmentSelect.appendChild(option);
+        });
+        if (supported.indexOf(previous) !== -1) {
+            ui.gestureAssignmentSelect.value = previous;
+        }
+
+        if (ui.gestureLibraryCount) {
+            ui.gestureLibraryCount.textContent = formatText(
+                uiText("GESTURE_COUNT_LABEL", "{count} gestures"),
+                { count: supported.length }
+            );
+            ui.gestureLibraryCount.lang = UI_LANGUAGE;
+        }
+
+        const items = gestureLibrary.list((id) => builtinMessage(id));
+        if (ui.gestureAssignmentList) {
+            ui.gestureAssignmentList.textContent = "";
+            items.forEach((item) => {
+                ui.gestureAssignmentList.appendChild(createAssignmentRow(item));
+            });
+        }
+        if (ui.gestureAssignmentEmpty) {
+            ui.gestureAssignmentEmpty.hidden = items.some((item) => item.isCustom);
+        }
+
+        syncGestureAssignmentInput();
+    }
+
+    function selectedGestureId() {
+        return ui.gestureAssignmentSelect ? ui.gestureAssignmentSelect.value : "";
+    }
+
+    function refreshAfterGestureChange() {
+        updateGestureLibrary();
+        renderGestureEditor();
+        renderLiveOutput();
+        renderRecentActivity();
+        renderHistoryDialog();
+    }
+
+    function saveGestureAssignment() {
+        if (!gestureLibrary || !ui.gestureAssignmentInput) return;
+
+        const result = gestureLibrary.setAssignment(
+            selectedGestureId(),
+            ui.gestureAssignmentInput.value,
+            { builtinFor: (id) => builtinMessage(id) }
+        );
+
+        if (!result.ok) {
+            const messagesByError = {
+                empty: [
+                    "GESTURE_EMPTY_ERROR",
+                    "Enter a message before saving."
+                ],
+                duplicate: [
+                    "GESTURE_DUPLICATE_ERROR",
+                    "This message is already assigned to {gesture}."
+                ],
+                "too-long": [
+                    "GESTURE_TOO_LONG_ERROR",
+                    "Keep the message under {count} characters."
+                ],
+                unsupported: [
+                    "GESTURE_UNSUPPORTED_ERROR",
+                    "That movement is not supported by recognition."
+                ]
+            };
+            const copy = messagesByError[result.error] || messagesByError.empty;
+            const values = {
+                gesture: result.duplicateOf ? gestureDisplayName(result.duplicateOf) : "",
+                count: gestureLibrary.maxOutputLength
+            };
+            setGestureFeedback(formatText(uiText(copy[0], copy[1]), values), "warning");
+            return;
+        }
+
+        refreshAfterGestureChange();
+        setGestureFeedback(
+            uiText("GESTURE_SAVED", "Message saved. Live communication will use it."),
+            "success"
+        );
+    }
+
+    function removeGestureAssignment(gestureId) {
+        if (!gestureLibrary) return;
+        const id = gestureId || selectedGestureId();
+        const result = gestureLibrary.removeAssignment(id);
+        if (!result.removed) return;
+
+        refreshAfterGestureChange();
+        setGestureFeedback(
+            uiText("GESTURE_REMOVED", "Custom message removed. The default message is used again."),
+            "success"
+        );
     }
 
     function applyPreferencesToControls() {
@@ -982,12 +1244,11 @@ if (window.thuna) {
             ui.speechRateValue.textContent = `${preferences.rate.toFixed(2)}×`;
         }
 
-        const meta = currentLanguageMeta();
-        if (ui.lastGesture) ui.lastGesture.lang = meta.bcp47;
-        if (ui.communicationText) ui.communicationText.lang = meta.bcp47;
+        if (ui.lastGesture) ui.lastGesture.lang = UI_LANGUAGE;
 
         updateLanguagePreview();
         updateGestureLibrary();
+        renderGestureEditor();
         refreshVoiceOptions();
         renderSystemStatus();
         renderRecentActivity();
@@ -1007,7 +1268,11 @@ if (window.thuna) {
 
     function messageForResult(result) {
         if (liveOutputModule && typeof liveOutputModule.communicationMessage === "function") {
-            return liveOutputModule.communicationMessage(result, preferences.language);
+            return liveOutputModule.communicationMessage(
+                result,
+                preferences.language,
+                currentGestureOverrides()
+            );
         }
         if (!result) return "";
         if (result.gesture && messagesModule) {
@@ -1015,9 +1280,13 @@ if (window.thuna) {
                 !messagesModule.hasMessage(result.gesture)) {
                 return result.message || "";
             }
-            return translatedMessage(result.gesture);
+            return resolvedMessage(result.gesture);
         }
         return result.message || "";
+    }
+
+    function currentGestureOverrides() {
+        return gestureLibrary ? gestureLibrary.overrides() : null;
     }
 
     function currentMessage() {
@@ -1055,7 +1324,7 @@ if (window.thuna) {
             event.status === "recognized" ? "Recognised" :
                 (event.status === "ignored" ? "Ignored" : "Not recognised")
         );
-        badge.lang = meta.bcp47;
+        badge.lang = UI_LANGUAGE;
 
         const main = document.createElement("div");
         main.className = "activity-main";
@@ -1065,11 +1334,13 @@ if (window.thuna) {
 
         const gesture = document.createElement("strong");
         gesture.textContent = eventGestureLabel(event);
-        gesture.lang = meta.bcp47;
+        gesture.lang = UI_LANGUAGE;
 
         const message = document.createElement("span");
         message.textContent = eventMessage(event);
-        message.lang = meta.bcp47;
+        // Only a recognised gesture's communication sentence follows the
+        // selected language; rejected events show an English status notice.
+        message.lang = event.status === "recognized" ? meta.bcp47 : UI_LANGUAGE;
 
         title.appendChild(gesture);
         title.appendChild(message);
@@ -1079,7 +1350,7 @@ if (window.thuna) {
         const date = new Date(event.at);
         time.dateTime = Number.isNaN(date.getTime()) ? "" : date.toISOString();
         time.textContent = formatTimestamp(event.at);
-        time.lang = meta.bcp47;
+        time.lang = UI_LANGUAGE;
 
         item.appendChild(badge);
         item.appendChild(main);
@@ -1129,7 +1400,7 @@ if (window.thuna) {
     function setCopyFeedback(message) {
         if (!ui.copyFeedback) return;
         ui.copyFeedback.textContent = message;
-        ui.copyFeedback.lang = currentLanguageMeta().bcp47;
+        ui.copyFeedback.lang = UI_LANGUAGE;
         if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
         copyFeedbackTimer = setTimeout(() => {
             if (ui.copyFeedback) ui.copyFeedback.textContent = "";
@@ -1139,7 +1410,7 @@ if (window.thuna) {
     function setHistoryFeedback(message) {
         if (!ui.historyFeedback) return;
         ui.historyFeedback.textContent = message;
-        ui.historyFeedback.lang = currentLanguageMeta().bcp47;
+        ui.historyFeedback.lang = UI_LANGUAGE;
         if (historyFeedbackTimer) clearTimeout(historyFeedbackTimer);
         historyFeedbackTimer = setTimeout(() => {
             if (ui.historyFeedback) ui.historyFeedback.textContent = "";
@@ -1209,7 +1480,8 @@ if (window.thuna) {
             ? liveOutputModule.buildLiveOutput({
                 result: lastResult,
                 language: preferences.language,
-                textEnabled: preferences.textEnabled
+                textEnabled: preferences.textEnabled,
+                overrides: currentGestureOverrides()
             })
             : null;
 
@@ -1223,7 +1495,7 @@ if (window.thuna) {
                     : "—";
             }
             ui.lastGesture.textContent = label;
-            ui.lastGesture.lang = view ? view.lang : fallbackMeta.bcp47;
+            ui.lastGesture.lang = view ? view.labelLang : UI_LANGUAGE;
         }
 
         if (ui.communicationText) {
@@ -1242,11 +1514,15 @@ if (window.thuna) {
                     : translatedStatus("NOT_RECOGNISED", "Gesture not clear");
             }
             ui.communicationText.textContent = text;
-            ui.communicationText.lang = view ? view.lang : fallbackMeta.bcp47;
+            const messageInSelectedLanguage = Boolean(
+                lastResult && lastResult.recognized && preferences.textEnabled
+            );
+            ui.communicationText.lang = view
+                ? view.textLang
+                : (messageInSelectedLanguage ? fallbackMeta.bcp47 : UI_LANGUAGE);
         }
 
         if (ui.gestureDetail) {
-            const meta = currentLanguageMeta();
             let detail;
             if (!lastResult) {
                 detail = uiText("LIVE_DETAIL_EMPTY", "The identified sentence will appear here.");
@@ -1256,7 +1532,7 @@ if (window.thuna) {
                     : lastResultAt;
                 detail = formatText(
                     uiText("RECOGNISED_AT", "Recognised at {time}"),
-                    { time: formatTimestamp(stamp) || new Date().toLocaleTimeString(meta.bcp47) }
+                    { time: formatTimestamp(stamp) || new Date().toLocaleTimeString(UI_LOCALE) }
                 );
             } else if (lastResult.ignored) {
                 detail = translatedStatus("IGNORED", "Movement ignored");
@@ -1264,7 +1540,7 @@ if (window.thuna) {
                 detail = translatedStatus("NOT_RECOGNISED", "Gesture not clear");
             }
             ui.gestureDetail.textContent = detail;
-            ui.gestureDetail.lang = meta.bcp47;
+            ui.gestureDetail.lang = UI_LANGUAGE;
             ui.gestureDetail.title = lastResult && !lastResult.recognized
                 ? (lastResult.reason || lastResult.debug || "")
                 : "";
@@ -1518,9 +1794,53 @@ if (window.thuna) {
         });
     }
 
+    if (ui.gestureAssignmentSelect) {
+        ui.gestureAssignmentSelect.addEventListener("change", () => {
+            syncGestureAssignmentInput();
+            setGestureFeedback("", "");
+        });
+    }
+
+    if (ui.gestureAssignmentForm) {
+        ui.gestureAssignmentForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            saveGestureAssignment();
+        });
+    }
+
+    if (ui.gestureAssignmentRemove) {
+        ui.gestureAssignmentRemove.addEventListener("click", () => {
+            removeGestureAssignment(selectedGestureId());
+        });
+    }
+
+    if (ui.gestureAssignmentList) {
+        ui.gestureAssignmentList.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-assignment-action]");
+            if (!button) return;
+
+            const gesture = button.getAttribute("data-gesture");
+            const action = button.getAttribute("data-assignment-action");
+
+            if (action === "edit") {
+                if (ui.gestureAssignmentSelect) ui.gestureAssignmentSelect.value = gesture;
+                syncGestureAssignmentInput();
+                setGestureFeedback("", "");
+                if (ui.gestureAssignmentInput) {
+                    ui.gestureAssignmentInput.focus();
+                    ui.gestureAssignmentInput.select();
+                }
+            } else if (action === "remove") {
+                removeGestureAssignment(gesture);
+            }
+        });
+    }
+
     document.addEventListener("thuna:profile-saved", (event) => {
-        const language = event && event.detail ? event.detail.language : "";
+        const profile = event && event.detail ? event.detail : null;
+        const language = profile ? profile.language : "";
         if (language) updatePreferences({ language: languageCode(language) });
+        if (profile) applyProfileAvatar(profile.name);
     });
 
     if (speechSynthesis && speechModule && typeof speechModule.bindVoicesChanged === "function") {

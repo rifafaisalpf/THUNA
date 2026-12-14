@@ -68,11 +68,6 @@
 
             <div class="sidebar-bottom">
 
-                <div class="help-card">
-                    <span>✳</span>
-                    <p>Communication<br>made personal.</p>
-                </div>
-
                 <p class="version">THUNA</p>
 
             </div>
@@ -92,7 +87,7 @@
                     <p class="subtitle">Every gesture deserves to be heard.</p>
                 </div>
 
-                <div class="profile-avatar">C</div>
+                <div class="profile-avatar">T</div>
 
             </header>
 
@@ -202,7 +197,7 @@
                                 <span data-ui="PREFERRED_LANGUAGE">Preferred language</span>
                             </div>
                             <strong id="systemLanguageText">English</strong>
-                            <p id="systemLanguageDetail">Used for displayed and spoken messages.</p>
+                            <p id="systemLanguageDetail">Used for communication messages and speech. The interface stays in English.</p>
                         </div>
 
                     </div>
@@ -440,14 +435,15 @@
 
                                     <option value="">Select a language</option>
                                     <option value="English">English</option>
-                                    <option value="Malayalam">Malayalam (മലയാളം)</option>
-                                    <option value="Hindi">Hindi (हिन्दी)</option>
-                                    <option value="Tamil">Tamil (தமிழ்)</option>
+                                    <option value="Malayalam">Malayalam</option>
+                                    <option value="Hindi">Hindi</option>
+                                    <option value="Tamil">Tamil</option>
 
                                 </select>
 
                                 <p class="form-hint">
-                                    Used for both the displayed and spoken message.
+                                    Used for communication messages and speech.
+                                    The interface stays in English.
                                 </p>
 
                             </div>
@@ -596,13 +592,64 @@
                         <h2>Gesture library</h2>
                     </div>
 
-                    <span class="library-count">5 gestures</span>
+                    <span class="library-count" id="gestureLibraryCount" data-ui="GESTURE_COUNT">5 gestures</span>
                 </div>
 
                 <p class="library-intro">
                     Five simple wrist movements form the core THUNA vocabulary.
                     Each gesture maps to a clear, spoken communication message.
                 </p>
+
+                <!-- Caregiver gesture-message customisation -->
+                <div class="gesture-customise" id="gestureCustomise">
+
+                    <div class="gesture-customise-heading">
+                        <p class="section-label" data-ui="GESTURE_CUSTOMISE_LABEL">DEVICE PERSONALISATION</p>
+                        <h3 data-ui="GESTURE_CUSTOMISE_TITLE">Personalise gesture messages</h3>
+                    </div>
+
+                    <p class="gesture-customise-intro" data-ui="GESTURE_CUSTOMISE_INTRO">
+                        Choose a recognised movement and write the message it should show and speak.
+                        Only movements supported by recognition can be customised.
+                    </p>
+
+                    <form class="gesture-assignment-form" id="gestureAssignmentForm" novalidate>
+
+                        <div class="form-group">
+                            <label for="gestureAssignmentSelect" data-ui="GESTURE_MOVEMENT_LABEL">Movement</label>
+                            <select id="gestureAssignmentSelect"></select>
+                        </div>
+
+                        <div class="form-group gesture-assignment-output">
+                            <label for="gestureAssignmentInput" data-ui="GESTURE_MESSAGE_LABEL">Communication message</label>
+                            <input
+                                type="text"
+                                id="gestureAssignmentInput"
+                                maxlength="200"
+                                autocomplete="off"
+                                data-ui-placeholder="GESTURE_MESSAGE_PLACEHOLDER"
+                                placeholder="For example, please bring me some water"
+                            >
+                        </div>
+
+                        <div class="gesture-assignment-actions">
+                            <button type="submit" class="action-button primary" id="gestureAssignmentSave" data-ui="GESTURE_SAVE">Save message</button>
+                            <button type="button" class="action-button" id="gestureAssignmentRemove" data-ui="GESTURE_REMOVE">Remove custom message</button>
+                        </div>
+
+                        <p class="form-hint gesture-assignment-feedback" id="gestureAssignmentFeedback" role="status" aria-live="polite"></p>
+
+                    </form>
+
+                    <div class="gesture-assignment-library">
+                        <h4 data-ui="GESTURE_ASSIGNED_TITLE">Assigned messages</h4>
+                        <ul class="gesture-assignment-list" id="gestureAssignmentList"></ul>
+                        <p class="empty-state" id="gestureAssignmentEmpty" data-ui="GESTURE_NONE_YET" hidden>
+                            No custom messages yet. Every movement uses its default message.
+                        </p>
+                    </div>
+
+                </div>
 
                 <div class="gesture-library-grid">
 
@@ -1005,6 +1052,7 @@
     <script src="recognition/communicationHistory.js"></script>
     <script src="recognition/speech.js"></script>
     <script src="recognition/communicationPreferences.js"></script>
+    <script src="recognition/gestureLibrary.js"></script>
     <script src="script.js"></script>
 </body>
 </html>

@@ -313,26 +313,6 @@ a {
     margin-top: auto;
 }
 
-.help-card {
-    background: var(--color-sidebar-card);
-    padding: 19px;
-    border: 1px solid var(--color-sidebar-border);
-    border-radius: 12px;
-    margin-bottom: 28px;
-}
-
-.help-card span {
-    color: var(--color-sidebar-accent);
-    font-size: 23px;
-}
-
-.help-card p {
-    margin-top: 10px;
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--color-sidebar-nav);
-}
-
 .version {
     font-size: 9px;
     color: var(--color-sidebar-muted);
@@ -1675,9 +1655,201 @@ footer {
     overflow-wrap: anywhere;
 }
 
+/* Gesture message personalisation */
+.gesture-customise {
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    margin-bottom: 28px;
+    padding: 26px;
+}
+
+.gesture-customise-heading .section-label {
+    margin-bottom: 6px;
+}
+
+.gesture-customise-heading h3 {
+    color: var(--color-heading);
+    font-family: var(--font-heading);
+    font-size: 21px;
+    font-weight: 500;
+}
+
+.gesture-customise-intro {
+    color: var(--color-body);
+    font-size: 13px;
+    line-height: 1.7;
+    margin: 8px 0 20px;
+    max-width: 720px;
+}
+
+.gesture-assignment-form {
+    align-items: start;
+    border-top: 1px solid var(--color-border);
+    display: grid;
+    gap: 0 18px;
+    grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+    padding-top: 20px;
+}
+
+.gesture-assignment-form .form-group {
+    margin-bottom: 14px;
+}
+
+.gesture-assignment-output {
+    min-width: 0;
+}
+
+.gesture-assignment-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    grid-column: 1 / -1;
+}
+
+.gesture-assignment-feedback {
+    grid-column: 1 / -1;
+    margin: 0;
+    min-height: 18px;
+}
+
+.gesture-assignment-library {
+    border-top: 1px solid var(--color-border);
+    margin-top: 22px;
+    padding-top: 18px;
+}
+
+.gesture-assignment-library h4 {
+    color: var(--color-heading);
+    font-size: 13px;
+    letter-spacing: 0.4px;
+    margin-bottom: 12px;
+}
+
+.gesture-assignment-list {
+    display: grid;
+    gap: 8px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.gesture-assignment-row {
+    align-items: center;
+    background: var(--color-surface-soft);
+    border: 1px solid var(--color-border);
+    border-radius: 11px;
+    display: grid;
+    gap: 8px 14px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding: 12px 14px;
+}
+
+.gesture-assignment-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.gesture-assignment-name {
+    color: var(--color-heading);
+    font-size: 11px;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+}
+
+.gesture-assignment-value {
+    color: var(--color-body);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.gesture-assignment-badge {
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    padding: 4px 9px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.gesture-assignment-badge.is-custom {
+    background: var(--color-accent-soft);
+    border-color: var(--color-accent-border);
+    color: var(--color-accent);
+}
+
+.gesture-assignment-badge.is-default {
+    color: var(--color-muted);
+}
+
+.gesture-assignment-row-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.gesture-row-button {
+    background: transparent;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    color: var(--color-body);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 6px 10px;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.gesture-row-button:hover:not(:disabled) {
+    background: var(--color-accent-soft);
+    border-color: var(--color-accent-border);
+    color: var(--color-heading);
+}
+
+.gesture-row-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+}
+
+.gesture-customise-heading h3:lang(ml),
+.gesture-customise-heading h3:lang(ta),
+.gesture-customise-heading h3:lang(hi),
+.gesture-customise-intro:lang(ml),
+.gesture-customise-intro:lang(ta),
+.gesture-customise-intro:lang(hi),
+.gesture-assignment-name:lang(ml),
+.gesture-assignment-name:lang(ta),
+.gesture-assignment-name:lang(hi),
+.gesture-assignment-value:lang(ml),
+.gesture-assignment-value:lang(ta),
+.gesture-assignment-value:lang(hi),
+.gesture-assignment-badge:lang(ml),
+.gesture-assignment-badge:lang(ta),
+.gesture-assignment-badge:lang(hi),
+.gesture-row-button:lang(ml),
+.gesture-row-button:lang(ta),
+.gesture-row-button:lang(hi) {
+    font-family: var(--font-regional);
+}
+
 @media (max-width: 850px) {
     .gesture-library-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .gesture-assignment-form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .gesture-assignment-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .gesture-assignment-row-actions {
+        grid-column: 1 / -1;
     }
 }
 
@@ -2390,5 +2562,379 @@ body.modal-open {
     .history-dialog {
         padding: 18px;
         max-height: 88vh;
+    }
+}
+
+/* ========================================
+   DENSITY AND HIERARCHY REFINEMENTS
+   Compact desktop layout: the live message is the focus, secondary
+   information is quieter, and the sidebar keeps only essential navigation.
+   ======================================== */
+
+.sidebar {
+    width: 220px;
+    padding: 26px 16px;
+}
+
+.brand {
+    margin-bottom: 34px;
+}
+
+.menu-label {
+    margin-bottom: 14px;
+}
+
+.navigation {
+    gap: 4px;
+}
+
+.nav-link {
+    padding: 10px 12px;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.nav-link span {
+    font-size: 17px;
+}
+
+.main-content {
+    padding: 28px 40px 36px;
+}
+
+.topbar {
+    margin-bottom: 22px;
+}
+
+.eyebrow {
+    margin-bottom: 6px;
+}
+
+.topbar h1 {
+    font-size: 24px;
+}
+
+.subtitle {
+    margin-top: 4px;
+    font-size: 12px;
+}
+
+.profile-avatar {
+    width: 38px;
+    height: 38px;
+    font-size: 16px;
+}
+
+/* Live communication is the primary surface. */
+.overview-live {
+    margin-bottom: 22px;
+}
+
+.live-panel {
+    padding: 22px 26px 18px;
+    border-radius: 16px;
+}
+
+.live-panel-header {
+    margin-bottom: 12px;
+}
+
+.live-panel-title {
+    font-size: clamp(20px, 2vw, 25px);
+}
+
+.gesture-display.live-result {
+    gap: 22px;
+    padding: 18px 0 16px;
+}
+
+.live-result .gesture-number {
+    flex: 0 0 22%;
+}
+
+.live-result .gesture-number h2 {
+    font-size: clamp(18px, 1.9vw, 24px);
+    letter-spacing: 0.4px;
+}
+
+.live-result .gesture-message {
+    padding-left: 22px;
+}
+
+.live-result .gesture-message h3 {
+    font-size: clamp(26px, 3.2vw, 36px);
+    line-height: 1.22;
+    margin: 8px 0 10px;
+}
+
+.live-empty {
+    padding: 16px 18px;
+}
+
+.live-actions {
+    margin-top: 14px;
+    padding-top: 12px;
+}
+
+/* Secondary dashboard sections are shorter and quieter. */
+.overview-block {
+    margin-bottom: 20px;
+}
+
+.overview-block-header {
+    margin-bottom: 10px;
+    align-items: center;
+}
+
+.overview-block-header h2 {
+    font-size: clamp(17px, 1.5vw, 20px);
+}
+
+.overview-intro {
+    font-size: 11.5px;
+}
+
+/* One status surface instead of four separate cards. */
+.system-status-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    background: var(--color-surface-soft);
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+.system-tile {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 14px 16px;
+}
+
+.system-tile + .system-tile {
+    border-left: 1px solid var(--color-border);
+}
+
+.system-tile-head {
+    margin-bottom: 6px;
+    font-size: 9px;
+}
+
+.system-tile strong {
+    font-size: 14px;
+}
+
+.system-tile p {
+    font-size: 11px;
+}
+
+/* Compact reference and shortcut rows. */
+.reference-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.reference-card {
+    padding: 11px 12px;
+}
+
+.reference-card h3 {
+    font-size: 11px;
+}
+
+.reference-card > p {
+    margin-top: 5px;
+    font-size: 10.5px;
+    line-height: 1.45;
+}
+
+.reference-message {
+    margin-top: 8px;
+    padding-top: 7px;
+}
+
+.reference-message strong {
+    font-size: 11.5px;
+}
+
+.quick-action-grid {
+    gap: 8px;
+}
+
+.quick-action {
+    align-items: center;
+    gap: 8px;
+    padding: 9px 11px;
+}
+
+.quick-action-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    font-size: 13px;
+}
+
+.quick-action-copy strong {
+    font-size: 12.5px;
+}
+
+.quick-action-copy small {
+    font-size: 10.5px;
+}
+
+.quick-action-open {
+    font-size: 9px;
+}
+
+.activity-item {
+    gap: 12px;
+    padding: 10px 14px;
+}
+
+.activity-title strong {
+    font-size: 12.5px;
+}
+
+.activity-title span {
+    font-size: 12px;
+}
+
+.empty-state {
+    padding: 16px;
+    font-size: 12px;
+}
+
+@media (max-width: 1200px) {
+    .system-status-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .system-tile + .system-tile {
+        border-left: 0;
+    }
+
+    .system-tile:nth-child(even) {
+        border-left: 1px solid var(--color-border);
+    }
+
+    .system-tile:nth-child(n+3) {
+        border-top: 1px solid var(--color-border);
+    }
+
+    .reference-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .quick-action-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 1000px) {
+    .sidebar {
+        width: 196px;
+        padding: 24px 14px;
+    }
+
+    .main-content {
+        padding: 24px 28px 32px;
+    }
+
+    .topbar {
+        margin-bottom: 18px;
+    }
+}
+
+@media (max-width: 850px) {
+    .sidebar {
+        width: 176px;
+        padding: 22px 12px;
+    }
+
+    .main-content {
+        padding: 22px 22px 30px;
+    }
+
+    .topbar h1 {
+        font-size: 21px;
+    }
+
+    .live-result .gesture-number {
+        flex-basis: 26%;
+    }
+
+    .reference-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .sidebar {
+        width: 100%;
+        padding: 14px 16px;
+    }
+
+    .brand {
+        margin-bottom: 12px;
+    }
+
+    .navigation {
+        gap: 4px;
+    }
+
+    .main-content {
+        padding: 20px 16px 28px;
+    }
+
+    .topbar {
+        margin-bottom: 16px;
+    }
+
+    .topbar h1 {
+        font-size: 20px;
+    }
+
+    .eyebrow {
+        font-size: 9px;
+    }
+
+    .system-status-grid,
+    .quick-action-grid,
+    .reference-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .system-tile,
+    .system-tile + .system-tile,
+    .system-tile:nth-child(even) {
+        border-left: 0;
+    }
+
+    .system-tile:nth-child(n+2) {
+        border-top: 1px solid var(--color-border);
+    }
+
+    .live-panel {
+        padding: 18px;
+    }
+
+    .gesture-display.live-result.has-event {
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .live-result .gesture-number {
+        flex-basis: auto;
+    }
+
+    .live-result .gesture-message {
+        border-left: 0;
+        border-top: 1px solid var(--color-border);
+        padding-left: 0;
+        padding-top: 12px;
+    }
+
+    .live-result .gesture-message h3 {
+        font-size: clamp(24px, 7vw, 30px);
     }
 }

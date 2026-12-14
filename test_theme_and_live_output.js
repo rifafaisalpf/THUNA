@@ -144,7 +144,8 @@ assert.equal(secondView.communicationText, expectedMessages.ta);
 assert.equal(thirdView.communicationText, expectedMessages.en);
 assert.notEqual(firstView.communicationText, secondView.communicationText);
 
-// Every gesture updates its label and message in every language.
+// Every gesture keeps its English name in the interface, while its
+// communication message follows the selected language.
 for (const gesture of GESTURES) {
     const gestureResult = { gesture, recognized: true, message: 'stale English text' };
     for (const language of LANGUAGES) {
@@ -152,16 +153,21 @@ for (const gesture of GESTURES) {
             result: gestureResult,
             language
         });
-        assert.equal(view.gestureLabel, messages.getLabel(gesture, language),
-            `${gesture} label updates to ${language}`);
+        assert.equal(view.gestureLabel, messages.getLabel(gesture, 'en'),
+            `${gesture} name stays English when the language is ${language}`);
+        assert.equal(view.labelLang, 'en-IN',
+            `${gesture} name is tagged as English`);
         assert.equal(view.communicationText, messages.getMessage(gesture, language),
             `${gesture} message updates to ${language}`);
+        assert.equal(view.textLang, messages.getLanguage(language).bcp47,
+            `${gesture} message is tagged with the speech language`);
         assert.notEqual(view.communicationText, 'stale English text',
             `${gesture} never reuses the classifier's stale message`);
     }
 }
 
-// Text output switched off still follows the selected language.
+// Text output switched off shows an English interface notice, not a
+// translated status line.
 for (const language of LANGUAGES) {
     const view = liveOutput.buildLiveOutput({
         result,
@@ -169,35 +175,36 @@ for (const language of LANGUAGES) {
         textEnabled: false
     });
     assert.equal(view.communicationText,
-        messages.getStatus('TEXT_DISABLED', language),
-        `the text-disabled notice follows ${language}`);
+        messages.getStatus('TEXT_DISABLED', 'en'),
+        'the text-disabled notice stays English');
+    assert.equal(view.textLang, 'en-IN');
 }
 
-// Waiting and rejected states follow the language too. This was the live
-// language-switch bug: no result meant the old text stayed on screen.
+// Waiting and rejected states are interface notices, so they stay English.
 for (const language of LANGUAGES) {
     const waiting = liveOutput.buildLiveOutput({ result: null, language });
     assert.equal(waiting.empty, true);
     assert.equal(waiting.gestureLabel, '--');
     assert.equal(waiting.communicationText,
-        messages.getStatus('WAITING', language),
-        `the waiting notice follows ${language}`);
+        messages.getStatus('WAITING', 'en'),
+        'the waiting notice stays English');
+    assert.equal(waiting.textLang, 'en-IN');
 
     const ignored = liveOutput.buildLiveOutput({
         result: { recognized: false, ignored: true },
         language
     });
     assert.equal(ignored.communicationText,
-        messages.getStatus('IGNORED', language),
-        `the ignored notice follows ${language}`);
+        messages.getStatus('IGNORED', 'en'),
+        'the ignored notice stays English');
 
     const notRecognised = liveOutput.buildLiveOutput({
         result: { recognized: false, ignored: false },
         language
     });
     assert.equal(notRecognised.communicationText,
-        messages.getStatus('NOT_RECOGNISED', language),
-        `the not-recognised notice follows ${language}`);
+        messages.getStatus('NOT_RECOGNISED', 'en'),
+        'the not-recognised notice stays English');
     assert.equal(notRecognised.gestureLabel, liveOutput.UNRECOGNISED_LABEL);
 }
 
@@ -226,5 +233,25 @@ assert.match(script, /updatePreferences\(\{\s*theme:\s*normaliseTheme/,
     'changing the theme selector saves the preference');
 assert.match(script, /renderLiveOutput\(\)/,
     'the live panel is re-rendered after preference changes');
+
+// Interface language guards: labels, movement names, descriptions and status
+// notices request the English pack explicitly; only the communication message
+// uses preferences.language.
+assert.match(script, /const UI_LANGUAGE = "en"/,
+    'the interface has a single English UI language');
+assert.match(script, /getUiText\(key, UI_LANGUAGE\)/,
+    'interface labels always resolve in English');
+assert.match(script, /getLabel\(raw, UI_LANGUAGE\)/,
+    'movement names always resolve in English');
+assert.match(script, /getDescription\(gestureId, UI_LANGUAGE\)/,
+    'movement descriptions always resolve in English');
+assert.match(script, /getStatus\(key, UI_LANGUAGE\)/,
+    'status notices always resolve in English');
+assert.match(script, /getMessage\(gestureId, preferences\.language\)/,
+    'communication messages still use the selected language');
+assert.match(script, /lang:\s*meta\.bcp47/,
+    'speech uses the selected language voice');
+assert.match(script, /document\.documentElement\.lang = UI_LANGUAGE/,
+    'the document language stays English');
 
 console.log('Theme and live output tests passed.');
