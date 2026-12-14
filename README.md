@@ -22,6 +22,7 @@ The application is designed around caregiver-assisted operation, with gesture-to
 - **Live Monitoring:** Displays incoming sensor activity through the desktop application.
 - **Text-Based Communication:** Converts recognised gestures into meaningful text messages.
 - **Text-to-Speech:** Provides spoken output for recognised messages.
+- **Multilingual Output:** Translates only the communication message and speaks it with the matching voice in English, Malayalam or Tamil. The application interface, gesture names and movement descriptions stay in English.
 - **Live Recording Session:** Captures timestamped ESP32/MPU6050 time-series data for tuning and validation.
 - **Caregiver-Based Personalisation (Planned):** Allows caregivers to assign customised messages to supported gestures according to individual communication needs.
 - **Gesture Expansion (In Development):** Supports the addition and refinement of more communication gestures.
@@ -287,7 +288,7 @@ behave the same way. Before relying on the new gestures:
 | Text-to-speech | Implemented |
 | Caregiver-based personalisation | Planned |
 | Local gesture history | Planned |
-| Regional language support, including Malayalam | Planned |
+| Regional language output (English, Malayalam, Tamil) | Implemented |
 
 The prototype is currently being refined, with further testing required to improve gesture recognition consistency and overall application responsiveness.
 
@@ -303,7 +304,6 @@ The upcoming development phase will focus on:
 - Developing personalised gesture calibration.
 - Implementing local storage for recognised gesture history.
 - Improving text-to-speech responsiveness.
-- Introducing regional language support, including Malayalam.
 - Improving the overall desktop application experience.
 
 ## Project Repository

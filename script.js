@@ -189,6 +189,8 @@ if (window.thuna) {
         calibrationStatus: byId("calibrationStatus"),
         speakButton: byId("speakButton"),
         voiceEnabled: byId("voiceEnabled"),
+        userLanguage: byId("userLanguage"),
+        outputLanguage: byId("outputLanguage"),
         labGestureLabel: byId("labGestureLabel"),
         labFileFormat: byId("labFileFormat"),
         labStartButton: byId("labStartButton"),
@@ -224,11 +226,36 @@ if (window.thuna) {
         expAnalyseButton: byId("expAnalyseButton")
     };
 
+    // The interface stays in English. Only the final communication message is
+    // translated, and the matching language voice is used for speech output.
     const LANGUAGE_CODES = {
         English: "en-US",
         Malayalam: "ml-IN",
-        Hindi: "hi-IN",
         Tamil: "ta-IN"
+    };
+
+    const COMMUNICATION_MESSAGES = {
+        English: {
+            YES: "YES",
+            NO: "NO",
+            FOOD: "I NEED FOOD",
+            WASHROOM: "I WANT TO GO TO THE WASHROOM",
+            HELP: "I NEED HELP"
+        },
+        Malayalam: {
+            YES: "അതെ",
+            NO: "അല്ല",
+            FOOD: "എനിക്ക് ഭക്ഷണം വേണം",
+            WASHROOM: "എനിക്ക് ശുചിമുറിയിൽ പോകണം",
+            HELP: "എനിക്ക് സഹായം വേണം"
+        },
+        Tamil: {
+            YES: "ஆம்",
+            NO: "இல்லை",
+            FOOD: "எனக்கு உணவு வேண்டும்",
+            WASHROOM: "நான் கழிவறைக்குச் செல்ல வேண்டும்",
+            HELP: "எனக்கு உதவி வேண்டும்"
+        }
     };
 
     let connectionState = receiver.getState();
@@ -243,6 +270,55 @@ if (window.thuna) {
     let isLabClassifying = false;
     let randomSetActive = false;
     let randomSetCount = 0;
+
+    function normaliseLanguage(value) {
+        return LANGUAGE_CODES[value] ? value : "English";
+    }
+
+    function getSelectedLanguage() {
+        if (ui.outputLanguage && LANGUAGE_CODES[ui.outputLanguage.value]) {
+            return ui.outputLanguage.value;
+        }
+        if (ui.userLanguage && LANGUAGE_CODES[ui.userLanguage.value]) {
+            return ui.userLanguage.value;
+        }
+        return "English";
+    }
+
+    // Only the detected gesture's communication message is translated.
+    // Gesture names, movement descriptions and every interface label stay English.
+    function communicationTextFor(result) {
+        if (!result || !result.recognized) return "";
+
+        const language = getSelectedLanguage();
+        const key = String(result.gesture || "").trim().toUpperCase();
+        const table = COMMUNICATION_MESSAGES[language];
+
+        if (language === "English") {
+            return result.message || (table && table[key]) || key;
+        }
+
+        return (table && table[key]) || result.message || key;
+    }
+
+    function updateCommunicationOutput() {
+        if (!lastResult || !lastResult.recognized) return;
+        if (ui.communicationText) {
+            ui.communicationText.textContent = communicationTextFor(lastResult);
+        }
+    }
+
+    function applyLanguage(value) {
+        const language = normaliseLanguage(value);
+
+        if (ui.outputLanguage) ui.outputLanguage.value = language;
+        if (ui.userLanguage) ui.userLanguage.value = language;
+
+        const previewLanguage = byId("previewLanguage");
+        if (previewLanguage) previewLanguage.textContent = language;
+
+        updateCommunicationOutput();
+    }
 
     function setDot(dot, name) {
         if (!dot) return;
@@ -424,6 +500,21 @@ if (window.thuna) {
         }
     }
 
+    function findVoice(languageCode) {
+        if (!("speechSynthesis" in window) || typeof window.speechSynthesis.getVoices !== "function") {
+            return null;
+        }
+
+        const voices = window.speechSynthesis.getVoices() || [];
+        const voiceLang = (voice) => String(voice.lang || "").toLowerCase().replace(/_/g, "-");
+        const wanted = String(languageCode || "").toLowerCase().replace(/_/g, "-");
+        const base = wanted.split("-")[0];
+
+        return voices.find((voice) => voiceLang(voice) === wanted)
+            || voices.find((voice) => voiceLang(voice).startsWith(base))
+            || null;
+    }
+
     function speak(text) {
         if (!voiceEnabled || !text) return;
         if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance !== "function") {
@@ -432,9 +523,14 @@ if (window.thuna) {
 
         try {
             window.speechSynthesis.cancel();
+            const language = getSelectedLanguage();
+            const languageCode = LANGUAGE_CODES[language] || "en-US";
             const utterance = new SpeechSynthesisUtterance(text);
-            const languageSelect = byId("userLanguage");
-            utterance.lang = (languageSelect && LANGUAGE_CODES[languageSelect.value]) || "en-US";
+            utterance.lang = languageCode;
+
+            const voice = findVoice(languageCode);
+            if (voice) utterance.voice = voice;
+
             utterance.rate = 0.95;
             window.speechSynthesis.speak(utterance);
         } catch (error) {
@@ -452,13 +548,15 @@ if (window.thuna) {
                     ? displayGestureLabel(result.gesture)
                     : "—";
             }
-            if (ui.communicationText) ui.communicationText.textContent = result.message || "";
+
+            const output = communicationTextFor(result);
+            if (ui.communicationText) ui.communicationText.textContent = output;
             if (ui.gestureDetail) {
                 ui.gestureDetail.textContent =
                     `Recognised at ${new Date().toLocaleTimeString()}`;
             }
             if (ui.gestureDisplay) ui.gestureDisplay.classList.add("has-result");
-            speak(result.message);
+            speak(output);
         } else {
             if (ui.lastGesture) ui.lastGesture.textContent = "—";
             if (ui.communicationText) {
@@ -541,7 +639,19 @@ if (window.thuna) {
 
     if (ui.speakButton) {
         ui.speakButton.addEventListener("click", () => {
-            speak(lastResult && lastResult.message);
+            speak(communicationTextFor(lastResult));
+        });
+    }
+
+    if (ui.outputLanguage) {
+        ui.outputLanguage.addEventListener("change", () => {
+            applyLanguage(ui.outputLanguage.value);
+        });
+    }
+
+    if (ui.userLanguage) {
+        ui.userLanguage.addEventListener("change", () => {
+            applyLanguage(ui.userLanguage.value);
         });
     }
 
@@ -563,6 +673,9 @@ if (window.thuna) {
     window.addEventListener("thuna:sensor-processed", (event) => renderSensor(event.detail));
     window.addEventListener("thuna:calibration", (event) => renderCalibration(event.detail));
     window.addEventListener("thuna:gesture-result", (event) => renderResult(event.detail));
+
+    applyLanguage((ui.userLanguage && ui.userLanguage.value)
+        || (ui.outputLanguage && ui.outputLanguage.value));
 
     updateEndpointPreview();
     renderConnection(connectionState);

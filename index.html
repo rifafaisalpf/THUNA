@@ -50,14 +50,7 @@
             </nav>
 
             <div class="sidebar-bottom">
-
-                <div class="help-card">
-                    <span>✳</span>
-                    <p>Communication<br>made personal.</p>
-                </div>
-
-                <p class="version">THUNA</p>
-
+                <p class="version">THUNA · Prototype 1.0</p>
             </div>
 
         </aside>
@@ -69,13 +62,26 @@
             <!-- Topbar (visible across views) -->
             <header class="topbar">
 
-                <div>
+                <div class="topbar-title">
                     <p class="eyebrow">ASSISTIVE COMMUNICATION PLATFORM</p>
                     <h1>Good afternoon.</h1>
                     <p class="subtitle">Every gesture deserves to be heard.</p>
                 </div>
 
-                <div class="profile-avatar">C</div>
+                <div class="topbar-actions">
+
+                    <label class="language-control" for="outputLanguage">
+                        <span>Output language</span>
+                        <select id="outputLanguage" aria-label="Communication output language">
+                            <option value="English">English</option>
+                            <option value="Malayalam">Malayalam</option>
+                            <option value="Tamil">Tamil</option>
+                        </select>
+                    </label>
+
+                    <div class="profile-avatar" aria-hidden="true">C</div>
+
+                </div>
 
             </header>
 
@@ -83,79 +89,8 @@
             <!-- OVERVIEW PAGE -->
             <section class="page-section active" id="overview">
 
-                <!-- Welcome Section -->
-                <div class="welcome-section">
-
-                    <div>
-                        <p class="section-label">YOUR WORKSPACE</p>
-
-                        <h2>
-                            Care begins with<br>
-                            <em>understanding.</em>
-                        </h2>
-
-                        <p class="welcome-description">
-                            Manage communication preferences,
-                            gestures and your connected wristband.
-                        </p>
-                    </div>
-
-                    <div class="welcome-decoration">
-                        <span>✳</span>
-                        <p>Designed for<br>every voice.</p>
-                    </div>
-
-                </div>
-
-
-                <!-- Status Section -->
-                <section class="status-grid">
-
-                    <div class="info-card">
-
-                        <div class="card-heading">
-                            <span class="card-icon">♙</span>
-                            <span class="card-tag">PROFILE</span>
-                        </div>
-
-                        <h3>User Profile</h3>
-
-                        <p>Manage user information and preferences.</p>
-
-                        <a href="#profile" class="text-link">
-                            View profile →
-                        </a>
-
-                    </div>
-
-
-                    <div class="info-card">
-
-                        <div class="card-heading">
-                            <span class="card-icon">⌁</span>
-                            <span class="card-tag">DEVICE</span>
-                        </div>
-
-                        <h3>Wristband Status</h3>
-
-                        <div class="connection-status" id="overviewConnection">
-                            <span class="status-dot" id="overviewStatusDot"></span>
-                            <span id="overviewConnectionText">Not connected</span>
-                        </div>
-
-                        <p id="overviewConnectionDetail">ESP32 connection status.</p>
-
-                        <a href="#device" class="text-link">
-                            Connect device →
-                        </a>
-
-                    </div>
-
-                </section>
-
-
-                <!-- Gesture Recognition -->
-                <section class="gesture-section">
+                <!-- Live Communication (primary focus) -->
+                <section class="gesture-section live-panel">
 
                     <div class="section-header">
 
@@ -174,11 +109,6 @@
 
                     <div class="gesture-display" id="gestureDisplay">
 
-                        <div class="gesture-number">
-                            <span>LAST DETECTED GESTURE</span>
-                            <h2 id="lastGesture">--</h2>
-                        </div>
-
                         <div class="gesture-message">
                             <p>COMMUNICATION OUTPUT</p>
                             <h3 id="communicationText">Waiting for a gesture...</h3>
@@ -187,9 +117,64 @@
                             </span>
                         </div>
 
-                        <button type="button" class="speech-icon" id="speakButton" aria-label="Speak last message" title="Speak last message">
-                            ♪
-                        </button>
+                        <div class="gesture-meta">
+
+                            <div class="gesture-number">
+                                <span>LAST DETECTED GESTURE</span>
+                                <h2 id="lastGesture">--</h2>
+                            </div>
+
+                            <button type="button" class="speech-icon" id="speakButton" aria-label="Speak last message" title="Speak last message">
+                                ♪
+                            </button>
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+
+                <!-- Secondary status information -->
+                <section class="status-grid">
+
+                    <div class="info-card compact-card">
+
+                        <div class="card-heading">
+                            <span class="card-icon">♙</span>
+                            <span class="card-tag">PROFILE</span>
+                        </div>
+
+                        <h3>User Profile</h3>
+
+                        <p>Manage user information and preferences.</p>
+
+                        <a href="#profile" class="text-link">
+                            View profile →
+                        </a>
+
+                    </div>
+
+
+                    <div class="info-card compact-card">
+
+                        <div class="card-heading">
+                            <span class="card-icon">⌁</span>
+                            <span class="card-tag">DEVICE</span>
+                        </div>
+
+                        <h3>Wristband Status</h3>
+
+                        <div class="connection-status" id="overviewConnection">
+                            <span class="status-dot" id="overviewStatusDot"></span>
+                            <span id="overviewConnectionText">Not connected</span>
+                        </div>
+
+                        <p id="overviewConnectionDetail">ESP32 connection status.</p>
+
+                        <a href="#device" class="text-link">
+                            Connect device →
+                        </a>
 
                     </div>
 
@@ -261,14 +246,13 @@
 
                             <div class="form-group">
 
-                                <label for="userLanguage">Preferred language</label>
+                                <label for="userLanguage">Communication output language</label>
 
                                 <select id="userLanguage" required>
 
                                     <option value="">Select a language</option>
                                     <option value="English">English</option>
                                     <option value="Malayalam">Malayalam</option>
-                                    <option value="Hindi">Hindi</option>
                                     <option value="Tamil">Tamil</option>
 
                                 </select>
@@ -316,7 +300,7 @@
                         <div class="preview-divider"></div>
 
                         <div class="preview-detail">
-                            <span>Preferred language</span>
+                            <span>Communication output language</span>
                             <strong id="previewLanguage">Not selected</strong>
                         </div>
 
@@ -347,11 +331,11 @@
                         <h2>Gesture library</h2>
                     </div>
 
-                    <span class="library-count">3 gestures</span>
+                    <span class="library-count">5 gestures</span>
                 </div>
 
                 <p class="library-intro">
-                    Three simple wrist movements form the core THUNA vocabulary.
+                    Five wrist movements form the core THUNA vocabulary.
                     Each gesture maps to a clear, spoken communication message.
                 </p>
 
@@ -490,8 +474,7 @@
                         </div>
 
                         <p id="deviceConnectionDetail">
-                            Enter the wristband IP address and connect to begin
-                            receiving gesture information from the real device.
+                            Enter the wristband IP address to receive live gesture data.
                         </p>
 
                         <div class="device-form">
@@ -545,12 +528,9 @@
                         </div>
 
                         <p>
-                            Capture complete sensor time-series from the connected
-                            ESP32 wristband. Every session keeps its timestamps and
-                            is saved to the local gesture dataset for YES, NO, FOOD,
-                            I WANT TO GO TO THE WASHROOM, HELP and UNCLEAR tuning.
-                            FOOD trials also store the detected circle direction and
-                            circle count.
+                            Capture timestamped sensor data from the connected ESP32
+                            wristband into the local gesture dataset. FOOD trials also
+                            keep the detected circle direction and count.
                         </p>
 
                         <div class="live-sensor-grid" aria-live="off">
@@ -636,21 +616,22 @@
                             </span>
                         </div>
 
-                        <hr class="lab-sep" aria-hidden="true">
-                        <p class="section-label" style="margin-bottom:6px;">EXPERIMENTAL PLANE COMPARISON (read-only)</p>
-                        <p class="form-hint" style="margin-top:0;">
-                            Record labelled movement types below (stored locally; production classifier unchanged). After recording, use “Analyse experimental planes” to compare roll/pitch, pitch/yaw, gy/gz, gx/gz, gx/gy via PCA + phase winding + quality checks.
-                        </p>
-                        <div class="lab-row">
-                            <label for="expMovementType">Movement type</label>
-                            <select id="expMovementType">
-                                <option value="wrist_cone">Wrist cone circles</option>
-                                <option value="horizontal">Horizontal circles</option>
-                                <option value="vertical_plane">Vertical-plane circles</option>
-                                <option value="still_baseline">Still-hand baseline</option>
-                            </select>
-                        </div>
-                        <p class="form-hint" id="expStatus">Set the movement type, then use Start/Stop Recording above (the label becomes an experimental label automatically).</p>
+                        <details class="lab-details">
+                            <summary>Experimental plane comparison (read-only)</summary>
+                            <p class="form-hint">
+                                Record labelled movement types locally without changing the production classifier, then compare roll/pitch, pitch/yaw, gy/gz, gx/gz and gx/gy planes.
+                            </p>
+                            <div class="lab-row">
+                                <label for="expMovementType">Movement type</label>
+                                <select id="expMovementType">
+                                    <option value="wrist_cone">Wrist cone circles</option>
+                                    <option value="horizontal">Horizontal circles</option>
+                                    <option value="vertical_plane">Vertical-plane circles</option>
+                                    <option value="still_baseline">Still-hand baseline</option>
+                                </select>
+                            </div>
+                            <p class="form-hint" id="expStatus">Set the movement type, then use Start/Stop Recording above (the label becomes an experimental label automatically).</p>
+                        </details>
 
                         <p class="form-hint" id="labStatus">
                             Connect the wristband to start recording live data.
