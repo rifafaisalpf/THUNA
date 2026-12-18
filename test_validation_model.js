@@ -85,12 +85,18 @@ function classifyWithProduction(recordings) {
             assert.ok(result.reason && result.reason.length > 0,
                 `${recording.name} should explain a rejection`);
         }
+        const active = analysis.activeIndices(recording.samples || []);
+        const activeSamples = active.end >= active.start ? active.end - active.start + 1 : 0;
         return {
             file: recording.name,
             label: recording.label,
             recognized: result.recognized,
             gesture: result.gesture,
             confidence: result.metrics && result.metrics.food ? result.metrics.food.confidence : null,
+            cycles: result.metrics && result.metrics.food ? result.metrics.food.cycles : null,
+            samples: (recording.samples || []).length,
+            activeSamples,
+            ignored: result.ignored,
             reason: result.reason,
             debug: result.debug
         };
@@ -139,6 +145,37 @@ function summariseProduction(rows) {
     }
 }
 
+function summariseFoodSplit(rows) {
+    const food = rows.filter((row) => row.label === 'FOOD')
+        .slice()
+        .sort((a, b) => a.file.localeCompare(b.file));
+    const reference = food.slice(0, 11);
+    const validation = food.slice(11);
+
+    function report(name, set) {
+        const correct = set.filter((row) => row.gesture === 'FOOD').length;
+        const rejected = set.filter((row) => !row.recognized).length;
+        const yesConfusion = set.filter((row) => row.gesture === 'YES').length;
+        const sparse = set.filter((row) => row.activeSamples < 5).length;
+        console.log(`${name}: correct=${correct}/${set.length}, rejected=${rejected}, ` +
+            `YES-confusion=${yesConfusion}, insufficient-sampling=${sparse}`);
+        set.forEach((row) => {
+            const outcome = row.recognized ? row.gesture : 'REJECT';
+            const cycles = typeof row.cycles === 'number' ? `${row.cycles.toFixed(1)} cycles` : 'no cycle metrics';
+            console.log(`  ${row.file.padEnd(42)} ${outcome.padEnd(9)} ` +
+                `${String(row.activeSamples).padStart(3)} active samples, ${cycles}`);
+        });
+    }
+
+    console.log('FOOD REFERENCE / VALIDATION SPLIT (REAL RECORDINGS ONLY)');
+    console.log('======================================================');
+    console.log('Reference is the first 11 FOOD files by name; validation is the remaining set.');
+    console.log('No synthetic FOOD samples are used. Sparse files are rejected, not guessed.');
+    report('Reference', reference);
+    report('Validation', validation);
+    console.log('');
+}
+
 function main() {
     const { directory, randomDirectory, recordings } = loadRecordings();
 
@@ -183,10 +220,12 @@ function main() {
         metrics: analysis.analyseRecording(recording)
     }));
 
-    entries.forEach((entry) => {
-        assert.equal(entry.metrics.valid, true,
-            `${entry.name} should produce valid analysis metrics`);
+    const sparseAnalysis = entries.filter((entry) => !entry.metrics.valid);
+    console.log(`Sparse/incomplete analyses (reported, not discarded): ${sparseAnalysis.length}`);
+    sparseAnalysis.forEach((entry) => {
+        console.log(`  ${entry.name}: ${entry.metrics.reason}`);
     });
+    console.log('');
 
     console.log('PER-RECORDING METRICS');
     console.log('=====================');
@@ -204,6 +243,7 @@ function main() {
     console.log('===========================================');
     summariseProduction(productionRows);
     console.log('');
+    summariseFoodSplit(productionRows);
 
     const validationRows = classifyWithValidation(intentional);
     console.log('SEPARATE VALIDATION MODEL RESULTS (INFORMATIONAL ONLY)');
@@ -236,8 +276,9 @@ function main() {
     }
 
     console.log('');
-    console.log('Validation report checks passed. FOOD thresholds are provisional: the 2026-12-10');
-    console.log('trials are the first real FOOD data, so no real-world accuracy is claimed yet.');
+    console.log('Validation report checks passed. FOOD was rebuilt from the 2026-12-17 real');
+    console.log('recordings; results above are dataset results, not a real-world accuracy claim.');
+    console.log('HELP/UNCLEAR rejection remains unvalidated because no real recordings exist.');
 }
 
 main();

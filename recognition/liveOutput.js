@@ -10,8 +10,8 @@
     const EMPTY_LABEL = '--';
     const UNRECOGNISED_LABEL = '\u2014';
 
-    // The dashboard interface stays in English. Only the communication
-    // sentence for a recognised gesture follows the selected language.
+    // The dashboard interface stays in English. Gesture names and the
+    // communication sentence follow the selected language.
     const UI_LANGUAGE = 'en';
     const UI_LANG_TAG = 'en-IN';
 
@@ -30,9 +30,9 @@
         return fallback;
     }
 
-    function labelFor(gestureId) {
+    function labelFor(gestureId, language) {
         if (messagesModule && typeof messagesModule.getLabel === 'function') {
-            return messagesModule.getLabel(gestureId, UI_LANGUAGE);
+            return messagesModule.getLabel(gestureId, language);
         }
         return String(gestureId || '');
     }
@@ -67,8 +67,8 @@
      * Build the live panel text from canonical recognition data. Nothing is
      * cached: callers invoke this again whenever the language changes, so an
      * already displayed gesture is re-rendered in the new language. Movement
-     * names and status notices stay English; the communication message is the
-     * only translated string.
+     * names and the communication message follow the selected language; status
+     * notices stay English.
      */
     function buildLiveOutput(options) {
         const opts = options || {};
@@ -98,7 +98,7 @@
 
         const recognized = Boolean(result.recognized);
         const gestureLabel = recognized && result.gesture
-            ? labelFor(result.gesture)
+            ? labelFor(result.gesture, UI_LANGUAGE)
             : UNRECOGNISED_LABEL;
 
         let communicationText;

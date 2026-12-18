@@ -49,54 +49,65 @@
             YAW_SWING_DEG: 12,
             LR_MIN_RANGE: 15,
 
-            // FOOD — repeated up-and-down wrist movement (pitch axis).
+            // FOOD — repeated up-and-down wrist rhythm, rebuilt from all 21 real
+            // FOOD recordings captured on 2026-12-17 plus the real YES/NO/
+            // WASHROOM recordings in the same folder. No synthetic FOOD data was
+            // used to set these values.
             //
-            // Natural performance varies, so the cycle count is a tolerant band
-            // rather than an exact value. The movement is recognised from the
-            // whole pattern: cycle count inside an allowed band, speed, rhythm,
-            // amplitude consistency, pitch dominance, duration, strength and a
-            // combined confidence score. A slightly low or high count is not a
-            // reason to reject on its own.
+            // The filtered `pitch` stream in the sparse FOOD logs is unreliable:
+            // sensor gaps re-anchor the complementary filter and make the old
+            // pitch-cycle counter miss every real FOOD recording. The real logs
+            // instead show a repeatable raw-sensor signature:
+            //   - accelerometer-derived pitch (tilt) moves more than raw roll,
+            //     median tilt dominance 2.14x (YES median 0.32x);
+            //   - gyroscope Y dominates X/Z, median 2.40x (YES 0.27x, NO 0.33x);
+            //   - gyro-Y reaches the sensor's 250 dps limit and changes direction
+            //     repeatedly; 2-4 up/down cycles is the target band;
+            //   - duration varies from 0.54 s to 4.33 s and sample spacing from
+            //     40 ms to over 600 ms, so detection uses timestamps and tolerates
+            //     one longer pause.
             //
-            // FOOD and YES both move vertically. They are separated mainly by
-            // pitch dominance and speed: the real FOOD trials are pitch-dominant
-            // and faster (0.45-0.73 s/cycle), while the real YES trials are
-            // roll-dominant and slower (mostly >=1.0 s/cycle). The FOOD cycle
-            // band deliberately overlaps YES so genuine 2-cycle FOOD is not
-            // lost; the dominance and speed gates keep YES out.
-            //
-            // PROVISIONAL: derived from 23 real FOOD trials recorded 2026-12-10
-            // plus the existing YES recordings. The eight earliest FOOD trials
-            // (17:04) were inspected and rejected as references (low pitch
-            // dominance / too fast / too short); they are not used to set these
-            // values. Re-tune with more people and hardware before claiming
-            // real-world accuracy.
+            // First 11 FOOD files are the reference split; the last 10 are a
+            // held-out validation split. Sparse/incomplete files are rejected
+            // rather than guessed. HELP has no real recordings yet and is not
+            // part of this FOOD tuning. Re-tune with more people and hardware
+            // before claiming real-world accuracy.
             FOOD_TARGET_CYCLES: 3,              // Nominal target, not a rigid rule
-            FOOD_MIN_CYCLES: 2.0,               // Allowed lower bound (configurable)
-            FOOD_MAX_CYCLES: 4.0,               // Allowed upper bound (configurable)
+            FOOD_MIN_CYCLES: 1.5,               // Two half-turns = one complete cycle
+            FOOD_MAX_CYCLES: 4.5,               // Reject excessive/chattering cycles
             FOOD_CENTRAL_MIN_CYCLES: 2.5,       // Full-confidence central band
             FOOD_CENTRAL_MAX_CYCLES: 3.5,       // Full-confidence central band
-            FOOD_CYCLE_SEC_MIN: 0.35,           // Reject impossibly fast twitches
-            FOOD_CYCLE_SEC_MAX: 0.78,           // Stay faster than a slow YES nod
-            FOOD_CYCLE_SEC_SWEET_MIN: 0.40,     // Best-confidence cycle duration
-            FOOD_CYCLE_SEC_SWEET_MAX: 0.75,     // Best-confidence cycle duration
-            FOOD_MIN_RANGE_DEG: 8,              // Minimum up/down amplitude
-            FOOD_PITCH_DOMINANCE_RATIO: 0.95,   // Pitch must lead or nearly lead roll/yaw
-            FOOD_SWING_RATIO: 0.28,             // Peak gate relative to observed range
-            FOOD_MIN_SWING_DEG: 4,              // Absolute noise floor
-            FOOD_SWING_CONSISTENCY: 0.18,       // Middle swings: min >= 18% of max
-            FOOD_RHYTHM_RATIO: 4.0,             // Slowest peak gap <= 4x fastest
-            FOOD_MIN_DURATION_MS: 700,          // Enough time for at least 2 cycles
-            FOOD_MAX_DURATION_MS: 4500,         // Reject long ambiguous movement
-            FOOD_DURATION_SWEET_MIN_MS: 1000,   // Best-confidence duration band
-            FOOD_DURATION_SWEET_MAX_MS: 3600,   // Best-confidence duration band
-            FOOD_AMPLITUDE_SWEET_DEG: 22,       // Amplitude that scores full strength
+            FOOD_MIN_SAMPLES: 5,                // Too few samples cannot prove a rhythm
+            FOOD_MIN_DURATION_MS: 500,
+            FOOD_MAX_DURATION_MS: 5000,
+            FOOD_MIN_TILT_DEG: 12,              // Raw accelerometer pitch range
+            FOOD_MIN_GYRO_PEAK_DPS: 240,        // Observed FOOD gyro-Y saturation level
+            FOOD_TILT_SWING_RATIO: 0.18,        // Hysteresis vs observed tilt range
+            FOOD_TILT_SWING_MIN_DEG: 3,
+            FOOD_MIN_HALF_MS: 50,               // Ignore sub-50 ms direction chatter
+            FOOD_GYRO_RUN_RATIO: 0.35,          // Gyro run gate vs observed gyro peak
+            FOOD_GYRO_RUN_MIN_DPS: 100,
+            FOOD_MIN_TURNS: 3,                  // At least two half-turns of tilt
+            FOOD_MIN_GYRO_RUNS: 3,              // Or three sustained gyro-Y directions
+            FOOD_MIN_TILT_DOMINANCE: 1.0,       // Tilt at least as strong as raw roll
+            FOOD_STRONG_TILT_DOMINANCE: 2.5,    // Allows lower gyro dominance
+            FOOD_MIN_GYRO_DOMINANCE: 1.0,       // Gyro-Y must lead X/Z
+            FOOD_PREFERRED_GYRO_DOMINANCE: 1.2, // Normal FOOD gyro-Y signature
+            FOOD_MAX_PAUSE_MS: 1600,            // One longer pause is allowed
+            FOOD_MAX_LONG_PAUSES: 1,
+            FOOD_DENSE_SAMPLE_MS: 60,           // Below this, gaps reflect movement, not dropouts
+            FOOD_MAX_RHYTHM_RATIO: 4.0,         // Reject rush-then-pause dense movements
+            FOOD_CIRCULAR_MIN_ROUNDNESS: 0.60,  // Strong two-axis loop, not just coupled FOOD
+            FOOD_CIRCULAR_MIN_ABS_TURNS: 1.0,
+            FOOD_CIRCULAR_MIN_QUADRANTS: 4,
+            FOOD_CYCLE_SEC_SWEET_MIN: 0.40,     // Best-confidence half-turn interval
+            FOOD_CYCLE_SEC_SWEET_MAX: 1.60,
             FOOD_MIN_CONFIDENCE: 0.55,          // Accept only above this score
             FOOD_CONFIDENCE_WEIGHTS: {
-                count: 0.30,
+                count: 0.25,
                 frequency: 0.20,
                 rhythm: 0.15,
-                consistency: 0.10,
+                consistency: 0.15,
                 dominance: 0.15,
                 duration: 0.05,
                 amplitude: 0.05
@@ -209,17 +220,16 @@
                 maxRhythmRatio: 7.0
             },
 
-            // Informational candidate model. The cycle band is wider than the
-            // production classifier because this model counts cycles as
-            // swings / 2 (no start-at-rest correction), which reads about half
-            // a cycle high. It still demonstrates the tolerant 2-4 cycle range.
+            // Informational candidate model kept for comparison only. It is
+            // not used by recognition/classifier.js. The production FOOD rule
+            // above is the rebuilt raw-sensor rhythm detector.
             FOOD: {
-                axis: 'pitch',
-                rangeDeg: { min: 8, max: 120 },
+                axis: 'raw accel pitch + gyro Y',
+                rangeDeg: { min: 12, max: 120 },
                 cycles: { min: 1.5, max: 4.5 },
-                cycleSec: { min: 0.35, max: 0.78 },
-                maxCrossAxisRatio: 1.05,
-                minDominance: 0.95,
+                cycleSec: { min: 0.35, max: 1.60 },
+                maxCrossAxisRatio: 1.00,
+                minDominance: 1.00,
                 maxRhythmRatio: 4.0
             },
 

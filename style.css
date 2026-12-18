@@ -998,6 +998,178 @@ footer {
     box-shadow: 0 0 0 1px var(--color-accent-ring);
 }
 
+
+/* Gesture Analytics - chart cards and recording lists */
+.gesture-recordings-card .gr-charts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+    width: 100%;
+}
+
+.gesture-recordings-card .gr-chart-card {
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-surface-soft);
+}
+
+.gesture-recordings-card .gr-chart-heading {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-heading);
+}
+
+.gesture-recordings-card .gr-chart-caption {
+    margin: 6px 0 0;
+    font-size: 10px;
+    color: var(--color-muted);
+}
+
+.gesture-recordings-card .gc-svg,
+.gesture-recordings-card .gr-charts svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.gesture-recordings-card .gr-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+    width: 100%;
+}
+
+.gesture-recordings-card .gr-stat {
+    padding: 8px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-surface-soft);
+    min-width: 0;
+}
+
+.gesture-recordings-card .gr-stat span {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 10px;
+    color: var(--color-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.gesture-recordings-card .gr-stat strong {
+    display: block;
+    color: var(--color-heading);
+    font-size: 12px;
+    word-break: break-word;
+}
+
+.gesture-recordings-card .gr-empty {
+    padding: 14px;
+    border-radius: 8px;
+    background: var(--color-surface-soft);
+    color: var(--color-muted);
+    font-size: 12px;
+}
+
+.gesture-recordings-card .gr-recording-list {
+    width: 100%;
+    min-height: 110px;
+}
+
+:root[data-theme="dark"] .gesture-recordings-card .gc-svg rect,
+:root[data-theme="dark"] .gesture-recordings-card .gr-charts svg rect {
+    fill: var(--color-surface-soft);
+    stroke: var(--color-border);
+}
+
+:root[data-theme="dark"] .gesture-recordings-card .gr-charts svg text {
+    fill: var(--color-body);
+}
+
+:root[data-theme="dark"] .gesture-recordings-card .gr-charts svg line {
+    stroke: var(--color-border);
+}
+
+.gesture-recordings-card .gc-chart-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 12px;
+    width: 100%;
+}
+
+.gesture-recordings-card .gc-chart-card {
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-surface-soft);
+}
+
+.gesture-recordings-card .gc-chart-heading {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-heading);
+}
+
+.gesture-recordings-card .gc-chart-caption {
+    margin: 6px 0 0;
+    font-size: 10px;
+    line-height: 1.5;
+    color: var(--color-muted);
+}
+
+.gesture-recordings-card .gc-empty {
+    padding: 14px;
+    border-radius: 8px;
+    background: var(--color-surface-soft);
+    color: var(--color-muted);
+    font-size: 12px;
+}
+
+.gesture-recordings-card .gc-stats-group + .gc-stats-group {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--color-border);
+}
+
+.gesture-recordings-card .gc-stats-title {
+    margin: 0 0 8px;
+    font-size: 12px;
+    color: var(--color-heading);
+}
+
+.gesture-recordings-card .gr-stat-axis strong {
+    line-height: 1.5;
+}
+
+.gesture-recordings-card .ga-recording-list {
+    width: 100%;
+    min-height: 120px;
+}
+
+.gesture-recordings-card .recording-card-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.gesture-recordings-card .recording-card-heading h3 {
+    margin: 0;
+}
+
+@media (max-width: 700px) {
+    .gesture-recordings-card .gc-chart-grid,
+    .gesture-recordings-card .gr-charts {
+        grid-template-columns: 1fr;
+    }
+}
+
 /* Device */
 .device-layout {
     display: grid;

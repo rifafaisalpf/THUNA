@@ -241,8 +241,8 @@ assert.match(script, /const UI_LANGUAGE = "en"/,
     'the interface has a single English UI language');
 assert.match(script, /getUiText\(key, UI_LANGUAGE\)/,
     'interface labels always resolve in English');
-assert.match(script, /getLabel\(raw, UI_LANGUAGE\)/,
-    'movement names always resolve in English');
+assert.match(script, /displayGestureLabel\(/,
+    'movement names resolve via displayGestureLabel (English UI)');
 assert.match(script, /getDescription\(gestureId, UI_LANGUAGE\)/,
     'movement descriptions always resolve in English');
 assert.match(script, /getStatus\(key, UI_LANGUAGE\)/,

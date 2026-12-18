@@ -16,6 +16,7 @@
         : root.thunaCircleAnalysis;
 
     const DEFAULT_THRESHOLDS = Object.assign({}, configModule.THUNA_CONFIG.classifier);
+    const RAD_TO_DEG = 180 / Math.PI;
 
     const MESSAGES = {
         YES: 'YES',
@@ -49,41 +50,56 @@
         return clampUnit(value < min ? 1 - (min - value) / span : 1 - (value - max) / span);
     }
 
+    function medianOf(values) {
+        const finite = values.filter((value) => Number.isFinite(value) && value >= 0)
+            .slice().sort((a, b) => a - b);
+        if (!finite.length) return 0;
+        const middle = Math.floor(finite.length / 2);
+        return finite.length % 2
+            ? finite[middle]
+            : (finite[middle - 1] + finite[middle]) / 2;
+    }
+
     /**
      * Combined FOOD pattern confidence in [0, 1].
      *
-     * No single feature decides the result: a movement can be slightly short,
-     * slightly long, a little fast or a little weak and still score well if the
-     * rest of the pattern is sound. The count band is the strongest factor but
-     * only contributes 30% of the score.
+     * The hard gates decide whether the raw-sensor rhythm is plausible at all.
+     * This score then describes how close it is to the three-cycle reference
+     * pattern measured from the real FOOD recordings. No single soft factor
+     * rejects a movement by itself.
      */
-    function foodPatternConfidence(metrics, cfg) {
+    function foodPatternConfidence(food, cfg) {
         const weights = cfg.FOOD_CONFIDENCE_WEIGHTS || {};
-        const rhythmFloor = 1.6;
-        const rhythmCeiling = cfg.FOOD_RHYTHM_RATIO || 4.0;
-        const sweetMinMs = cfg.FOOD_DURATION_SWEET_MIN_MS || 1000;
-        const sweetMaxMs = cfg.FOOD_DURATION_SWEET_MAX_MS || 3600;
-        const amplitudeSweet = cfg.FOOD_AMPLITUDE_SWEET_DEG || 22;
-        const dominanceFloor = cfg.FOOD_PITCH_DOMINANCE_RATIO || 1.10;
+        const strongDominance = cfg.FOOD_STRONG_TILT_DOMINANCE || 2.5;
+        const dominanceFloor = cfg.FOOD_MIN_TILT_DOMINANCE || 1.0;
+        const denseSampleMs = cfg.FOOD_DENSE_SAMPLE_MS || 100;
+        const maxRhythm = cfg.FOOD_MAX_RHYTHM_RATIO || 4.0;
 
         const factors = {
-            count: bandScore(metrics.cycles,
+            count: bandScore(food.cycles,
                 cfg.FOOD_CENTRAL_MIN_CYCLES || 2.5,
                 cfg.FOOD_CENTRAL_MAX_CYCLES || 3.5,
-                1.0),
-            frequency: bandScore(metrics.cycleSec,
+                1.5),
+            frequency: bandScore(food.cycleSec,
                 cfg.FOOD_CYCLE_SEC_SWEET_MIN || 0.40,
-                cfg.FOOD_CYCLE_SEC_SWEET_MAX || 0.80,
-                0.35),
-            rhythm: metrics.rhythmRatio > 0
-                ? clampUnit((rhythmCeiling - metrics.rhythmRatio) /
-                    Math.max(rhythmCeiling - rhythmFloor, 1e-6))
-                : 1,
-            consistency: clampUnit((metrics.consistencyRatio - 0.10) / 0.50),
-            dominance: clampUnit(0.35 + (metrics.pitchDominance - dominanceFloor) * 0.65),
-            duration: bandScore(metrics.durationMs, sweetMinMs, sweetMaxMs, 1200),
-            amplitude: clampUnit((metrics.rangeDeg - (cfg.FOOD_MIN_RANGE_DEG || 8)) /
-                Math.max(amplitudeSweet - (cfg.FOOD_MIN_RANGE_DEG || 8), 1e-6))
+                cfg.FOOD_CYCLE_SEC_SWEET_MAX || 1.60,
+                0.80),
+            // Sparse saved recordings have irregular gaps. Only judge rhythm
+            // when samples are dense enough for gaps to reflect the movement.
+            rhythm: food.sampleIntervalMs >= denseSampleMs
+                ? 1
+                : (food.rhythmRatio > 0
+                    ? clampUnit((maxRhythm - food.rhythmRatio) /
+                        Math.max(maxRhythm - 1.6, 1e-6))
+                    : 1),
+            consistency: clampUnit((Math.max(food.tiltTurns, food.gyroRuns) - 2) / 6),
+            dominance: clampUnit((food.tiltDominance - dominanceFloor * 0.75) /
+                Math.max(strongDominance - dominanceFloor * 0.75, 1e-6)),
+            duration: bandScore(food.durationMs,
+                cfg.FOOD_MIN_DURATION_MS || 500,
+                cfg.FOOD_MAX_DURATION_MS || 5000,
+                1500),
+            amplitude: clampUnit((food.tiltRange - (cfg.FOOD_MIN_TILT_DEG || 12)) / 40)
         };
 
         let score = 0;
@@ -102,6 +118,18 @@
             if (values[i] > hi) hi = values[i];
         }
         return hi - lo;
+    }
+
+    /** Trim still samples at both ends while keeping a small active margin. */
+    function activeBounds(samples, stillDps) {
+        let a = 0;
+        let b = samples.length - 1;
+        while (a < b && Number(samples[a] && samples[a].motion) <= stillDps) a += 1;
+        while (b > a && Number(samples[b] && samples[b].motion) <= stillDps) b -= 1;
+        return {
+            a: a >= 2 ? a - 2 : 0,
+            b: b + 2 < samples.length ? b + 2 : samples.length - 1
+        };
     }
 
     /**
@@ -327,6 +355,260 @@
         };
     }
 
+    /**
+     * Count confirmed turns of raw accelerometer-derived pitch. Timestamps are
+     * used for gap checks so irregular sample spacing cannot masquerade as a
+     * faster or slower rhythm.
+     */
+    function analyseFoodTurns(values, times, ratio, floor, minHalfMs) {
+        const result = { count: 0, gapsMs: [], swings: [] };
+        if (values.length < 3) return result;
+
+        const hysteresis = Math.max(floor, ratio * rangeOf(values, 0, values.length - 1));
+        let direction = 0;
+        let extreme = values[0];
+        let extremeIndex = 0;
+        let anchor = values[0];
+        const turns = [];
+
+        for (let i = 1; i < values.length; i += 1) {
+            const value = values[i];
+            if (direction === 0) {
+                if (value - extreme >= hysteresis) {
+                    direction = 1;
+                    anchor = extreme;
+                    extreme = value;
+                    extremeIndex = i;
+                } else if (extreme - value >= hysteresis) {
+                    direction = -1;
+                    anchor = extreme;
+                    extreme = value;
+                    extremeIndex = i;
+                }
+            } else if (direction > 0) {
+                if (value > extreme) {
+                    extreme = value;
+                    extremeIndex = i;
+                } else if (extreme - value >= hysteresis) {
+                    turns.push({ t: times[extremeIndex], swing: extreme - anchor });
+                    anchor = extreme;
+                    direction = -1;
+                    extreme = value;
+                    extremeIndex = i;
+                }
+            } else {
+                if (value < extreme) {
+                    extreme = value;
+                    extremeIndex = i;
+                } else if (value - extreme >= hysteresis) {
+                    turns.push({ t: times[extremeIndex], swing: anchor - extreme });
+                    anchor = extreme;
+                    direction = 1;
+                    extreme = value;
+                    extremeIndex = i;
+                }
+            }
+        }
+
+        const confirmed = [];
+        turns.forEach((turn) => {
+            if (!confirmed.length || turn.t - confirmed[confirmed.length - 1].t >= minHalfMs) {
+                confirmed.push(turn);
+            }
+        });
+        result.count = confirmed.length;
+        result.gapsMs = confirmed.slice(1).map((turn, i) => turn.t - confirmed[i].t);
+        result.swings = confirmed.map((turn) => turn.swing);
+        return result;
+    }
+
+    /** Count sustained alternating sign runs on one gyroscope axis. */
+    function analyseGyroRuns(values, times, ratio, floor, minDwellMs) {
+        let peak = 0;
+        values.forEach((value) => { peak = Math.max(peak, Math.abs(value)); });
+        const threshold = Math.max(floor, ratio * peak);
+        let sign = 0;
+        let start = 0;
+        const runs = [];
+
+        for (let i = 0; i < values.length; i += 1) {
+            const next = values[i] > threshold ? 1 : (values[i] < -threshold ? -1 : 0);
+            if (!next) continue;
+            if (!sign) {
+                sign = next;
+                start = i;
+            } else if (next !== sign) {
+                if (times[i - 1] - times[start] >= minDwellMs) {
+                    runs.push({ sign, startMs: times[start] });
+                }
+                sign = next;
+                start = i;
+            }
+        }
+        if (sign && times[times.length - 1] - times[start] >= minDwellMs) {
+            runs.push({ sign, startMs: times[start] });
+        }
+
+        return {
+            count: runs.length,
+            runs,
+            threshold,
+            gapsMs: runs.slice(1).map((run, i) => run.startMs - runs[i].startMs)
+        };
+    }
+
+    /**
+     * Real-recording FOOD analysis. Uses the raw six MPU6050 channels instead
+     * of the filtered orientation stream, because long gaps in the saved FOOD
+     * logs re-anchor the complementary filter and destroy its pitch history.
+     */
+    function analyseFoodPattern(rawSamples, a, b, timestamps, cfg) {
+        const tilt = [];
+        const tiltRoll = [];
+        const gx = [];
+        const gy = [];
+        const gz = [];
+        const times = [];
+
+        for (let i = a; i <= b; i += 1) {
+            const sample = rawSamples[i] || {};
+            const ax = Number(sample.ax) || 0;
+            const ay = Number(sample.ay) || 0;
+            const az = Number(sample.az) || 0;
+            tilt.push(Math.atan2(-ax, Math.hypot(ay, az)) * RAD_TO_DEG);
+            tiltRoll.push(Math.atan2(ay, az) * RAD_TO_DEG);
+            gx.push(Number(sample.gx) || 0);
+            gy.push(Number(sample.gy) || 0);
+            gz.push(Number(sample.gz) || 0);
+            times.push(timestamps && Number.isFinite(timestamps[i]) ? timestamps[i] : i * 20);
+        }
+
+        const tiltTurns = analyseFoodTurns(tilt, times,
+            cfg.FOOD_TILT_SWING_RATIO,
+            cfg.FOOD_TILT_SWING_MIN_DEG,
+            cfg.FOOD_MIN_HALF_MS);
+        const gyroRuns = analyseGyroRuns(gy, times,
+            cfg.FOOD_GYRO_RUN_RATIO,
+            cfg.FOOD_GYRO_RUN_MIN_DPS,
+            cfg.FOOD_MIN_HALF_MS);
+        const yawRateRuns = analyseGyroRuns(gz, times,
+            cfg.FOOD_GYRO_RUN_RATIO,
+            cfg.FOOD_GYRO_RUN_MIN_DPS,
+            cfg.FOOD_MIN_HALF_MS);
+
+        const tiltRange = rangeOf(tilt, 0, tilt.length - 1);
+        const tiltRollRange = rangeOf(tiltRoll, 0, tiltRoll.length - 1);
+        const gxRange = rangeOf(gx, 0, gx.length - 1);
+        const gyRange = rangeOf(gy, 0, gy.length - 1);
+        const gzRange = rangeOf(gz, 0, gz.length - 1);
+        const gapsMs = tiltTurns.gapsMs.concat(gyroRuns.gapsMs)
+            .filter((gap) => Number.isFinite(gap) && gap >= 0);
+        const positiveGaps = gapsMs.filter((gap) => gap > 0);
+        const rhythmRatio = positiveGaps.length
+            ? Math.max.apply(null, positiveGaps) / Math.min.apply(null, positiveGaps)
+            : 0;
+        const sampleGaps = times.slice(1)
+            .map((time, i) => time - times[i])
+            .filter((gap) => Number.isFinite(gap) && gap > 0);
+
+        const info = {
+            samples: tilt.length,
+            durationMs: times.length > 1 ? times[times.length - 1] - times[0] : 0,
+            tiltRange,
+            tiltRollRange,
+            tiltDominance: tiltRange / Math.max(tiltRollRange, 1),
+            gxRange,
+            gyRange,
+            gzRange,
+            gyroDominance: gyRange / Math.max(gxRange, gzRange, 1),
+            gyPeak: gyroRuns.threshold > 0
+                ? Math.max.apply(null, gy.map(Math.abs))
+                : 0,
+            gyroRunThreshold: gyroRuns.threshold,
+            tiltTurns: tiltTurns.count,
+            tiltSwings: tiltTurns.swings.slice(),
+            gyroRuns: gyroRuns.count,
+            yawRateRuns: yawRateRuns.count,
+            // Gyro-Y direction runs are the cleaner count on real recordings;
+            // accelerometer tilt can add extra turns during one physical
+            // movement. Fall back to tilt only when gyro runs are inconclusive.
+            // Gyro-Y runs give the clean count when a movement contains enough
+            // sweeps. With only 2-4 runs, raw tilt still helps recover a full
+            // cycle that sparse gyro samples undercount.
+            cycles: gyroRuns.count >= 5
+                ? Math.max(0, (gyroRuns.count - 1) / 2)
+                : Math.min(tiltTurns.count / 2, cfg.FOOD_MAX_CYCLES || 4.5),
+            cycleSec: medianOf(gapsMs) / 1000,
+            gapsMs,
+            rhythmRatio,
+            sampleIntervalMs: medianOf(sampleGaps),
+            longGaps: gapsMs.filter((gap) => gap > (cfg.FOOD_MAX_PAUSE_MS || 1600)).length
+        };
+        info.confidence = foodPatternConfidence(info, cfg);
+        return info;
+    }
+
+    /** Hard gates for the whole-pattern FOOD decision. */
+    function evaluateFoodPattern(info, cfg) {
+        const checks = [];
+
+        function add(name, pass, detail) {
+            checks.push({ name, pass: Boolean(pass), detail });
+        }
+
+        const repeatOk = info.tiltTurns >= (cfg.FOOD_MIN_TURNS || 3) ||
+            info.gyroRuns >= (cfg.FOOD_MIN_GYRO_RUNS || 3);
+        const gyroDominanceOk = info.gyroDominance >= (cfg.FOOD_PREFERRED_GYRO_DOMINANCE || 1.2) ||
+            (info.gyroDominance >= (cfg.FOOD_MIN_GYRO_DOMINANCE || 1.0) &&
+                info.tiltDominance >= (cfg.FOOD_STRONG_TILT_DOMINANCE || 2.5));
+        const pausesOk = info.longGaps <= (cfg.FOOD_MAX_LONG_PAUSES || 0);
+        const denseSamples = info.sampleIntervalMs > 0 &&
+            info.sampleIntervalMs < (cfg.FOOD_DENSE_SAMPLE_MS || 100);
+        const rhythmOk = !denseSamples ||
+            info.rhythmRatio <= (cfg.FOOD_MAX_RHYTHM_RATIO || 4.0);
+
+        add('food samples', info.samples >= (cfg.FOOD_MIN_SAMPLES || 5),
+            `${info.samples} samples, need ${cfg.FOOD_MIN_SAMPLES || 5}`);
+        add('food duration', info.durationMs >= (cfg.FOOD_MIN_DURATION_MS || 500) &&
+            info.durationMs <= (cfg.FOOD_MAX_DURATION_MS || 5000),
+            `${info.durationMs.toFixed(0)} ms, allowed ` +
+            `${cfg.FOOD_MIN_DURATION_MS || 500}-${cfg.FOOD_MAX_DURATION_MS || 5000} ms`);
+        add('food tilt range', info.tiltRange >= (cfg.FOOD_MIN_TILT_DEG || 12),
+            `raw tilt range ${info.tiltRange.toFixed(1)}°, need ${cfg.FOOD_MIN_TILT_DEG || 12}°`);
+        add('food gyro strength', info.gyPeak >= (cfg.FOOD_MIN_GYRO_PEAK_DPS || 240),
+            `gyro-Y peak ${info.gyPeak.toFixed(0)} dps, need ${cfg.FOOD_MIN_GYRO_PEAK_DPS || 240}`);
+        add('food vertical dominance', info.tiltDominance >= (cfg.FOOD_MIN_TILT_DOMINANCE || 1.0),
+            `tilt ${info.tiltDominance.toFixed(2)}x raw roll, need ` +
+            `${cfg.FOOD_MIN_TILT_DOMINANCE || 1.0}x`);
+        add('food gyro-Y dominance', gyroDominanceOk,
+            `gyro-Y ${info.gyroDominance.toFixed(2)}x X/Z, tilt ` +
+            `${info.tiltDominance.toFixed(2)}x roll`);
+        add('food 2-4 up/down cycles', info.cycles >= (cfg.FOOD_MIN_CYCLES || 1.5) &&
+            info.cycles <= (cfg.FOOD_MAX_CYCLES || 4.5),
+            `${info.cycles.toFixed(1)} cycles, target ` +
+            `${cfg.FOOD_TARGET_CYCLES || 3}`);
+        add('food repeated turns', repeatOk,
+            `${info.tiltTurns} tilt turns, ${info.gyroRuns} gyro-Y runs`);
+        add('food pauses', pausesOk,
+            `${info.longGaps} gap(s) over ${cfg.FOOD_MAX_PAUSE_MS || 1600} ms, max ` +
+            `${cfg.FOOD_MAX_LONG_PAUSES || 0}`);
+        add('food steady dense rhythm', rhythmOk,
+            `sample interval ${info.sampleIntervalMs.toFixed(0)} ms, ` +
+            `peak-gap ratio ${info.rhythmRatio.toFixed(2)}`);
+        add('food pattern confidence', info.confidence.score >= (cfg.FOOD_MIN_CONFIDENCE || 0.55),
+            `score ${info.confidence.score.toFixed(2)}, need ${cfg.FOOD_MIN_CONFIDENCE || 0.55}`);
+
+        return {
+            candidate: checks.every((entry) => entry.pass),
+            checks,
+            repeatOk,
+            gyroDominanceOk,
+            pausesOk,
+            rhythmOk,
+            failure: checks.find((entry) => !entry.pass) || null
+        };
+    }
+
     function createClassifier(customThresholds) {
         const cfg = Object.assign({}, DEFAULT_THRESHOLDS, customThresholds || {});
         const resultListeners = new Set();
@@ -361,6 +643,59 @@
             };
         }
 
+        function foodMetrics(info, evaluation) {
+            return {
+                swings: Math.max(info.tiltTurns, info.gyroRuns),
+                cycles: info.cycles,
+                cycleSec: info.cycleSec,
+                consistent: evaluation.repeatOk,
+                rhythmOk: evaluation.pausesOk && evaluation.rhythmOk,
+                pitchDominance: info.tiltDominance,
+                confidence: info.confidence.score,
+                confidenceFactors: info.confidence.factors,
+                tiltTurns: info.tiltTurns,
+                tiltSwings: info.tiltSwings.slice(),
+                gyroRuns: info.gyroRuns,
+                yawRateRuns: info.yawRateRuns,
+                gyroDominance: info.gyroDominance,
+                gyroPeak: info.gyPeak,
+                tiltRange: info.tiltRange,
+                sampleIntervalMs: info.sampleIntervalMs,
+                rhythmRatio: info.rhythmRatio,
+                longGaps: info.longGaps
+            };
+        }
+
+        function sparseFoodResult(info, evaluation, timestamp) {
+            const accepted = evaluation.candidate;
+            const reason = accepted ? null :
+                (evaluation.failure
+                    ? `${evaluation.failure.name}: ${evaluation.failure.detail}`
+                    : 'food rhythm not clear');
+            return {
+                recognized: accepted,
+                ignored: !accepted,
+                gesture: accepted ? 'FOOD' : null,
+                message: accepted ? MESSAGES.FOOD : null,
+                reason,
+                debug: `food ${info.tiltTurns} tilt turns, ${info.gyroRuns} gyro-Y runs, ` +
+                    `${info.cycles.toFixed(1)} cycles, ` +
+                    `tilt ${info.tiltDominance.toFixed(2)}x roll, ` +
+                    `gyro-Y ${info.gyroDominance.toFixed(2)}x X/Z, ` +
+                    `confidence ${info.confidence.score.toFixed(2)}`,
+                metrics: { food: foodMetrics(info, evaluation) },
+                diagnostics: {
+                    checks: evaluation.checks.slice(),
+                    cycles: { food: info.cycles },
+                    confidence: {
+                        food: info.confidence.score,
+                        factors: info.confidence.factors
+                    }
+                },
+                timestamp
+            };
+        }
+
         function classifyRecording(recording) {
             const rawSamples = recording && Array.isArray(recording.samples) ? recording.samples : [];
             const nS = rawSamples.length;
@@ -388,18 +723,49 @@
                 sT[i] = rawSamples[i].timestamp;
             }
 
-            // Trim still portions from both ends.
-            let a = 0;
-            let b = nS - 1;
-            while (a < b && sM[a] <= cfg.STILL_DPS) a++;
-            while (b > a && sM[b] <= cfg.STILL_DPS) b--;
-            a = a >= 2 ? a - 2 : 0;
-            b = b + 2 < nS ? b + 2 : nS - 1;
+            // Trim still portions from both ends. FOOD is evaluated from raw
+            // samples before the generic sample-count guard because real sparse
+            // FOOD recordings can contain fewer than twelve frames.
+            const bounds = activeBounds(rawSamples, cfg.STILL_DPS);
+            const a = bounds.a;
+            const b = bounds.b;
+            const foodInfo = analyseFoodPattern(rawSamples, a, b, sT, cfg);
+            const foodEvaluation = evaluateFoodPattern(foodInfo, cfg);
+
+            // Shared circular analysis: count completed revolutions per
+            // direction instead of relying on the overall net winding.
+            const circleInfo = circleModule.analyseCircleTurns(
+                sR.slice(a, b + 1),
+                sP.slice(a, b + 1),
+                sT.slice(a, b + 1),
+                cfg
+            );
+            const circularLooking = circleInfo.valid &&
+                circleInfo.roundness >= (cfg.FOOD_CIRCULAR_MIN_ROUNDNESS || 0.60) &&
+                circleInfo.quadrantsVisited >= (cfg.FOOD_CIRCULAR_MIN_QUADRANTS || 4) &&
+                circleInfo.absoluteTurns >= (cfg.FOOD_CIRCULAR_MIN_ABS_TURNS || 1.0);
+            const circularFailure = circularLooking ? {
+                name: 'food not circular',
+                pass: false,
+                detail: `roundness ${circleInfo.roundness.toFixed(2)}, ` +
+                    `${circleInfo.quadrantsVisited} quadrants, ` +
+                    `${circleInfo.absoluteTurns.toFixed(2)} turns of roll/pitch`
+            } : null;
+            if (foodEvaluation.candidate && circularFailure) {
+                foodEvaluation.candidate = false;
+                foodEvaluation.failure = circularFailure;
+                foodEvaluation.checks.push(circularFailure);
+            }
 
             const n = b - a + 1;
             if (n < cfg.MIN_ACTIVE_SAMPLES) {
-                const reason = `ignored: too short (${n} active samples, need ${cfg.MIN_ACTIVE_SAMPLES})`;
-                const result = emptyResult(reason, nowTs);
+                // Sparse recordings are never guessed. Report why the raw FOOD
+                // rhythm was not clear so these can be reviewed as ambiguous
+                // instead of silently disappearing as "too short".
+                const result = sparseFoodResult(foodInfo, foodEvaluation, nowTs);
+                result.reason = `ignored: ${n} active samples, need ${cfg.MIN_ACTIVE_SAMPLES}; ` +
+                    `${result.reason}`;
+                result.debug = `sparse recording | ${result.debug}`;
                 notifyResult(result);
                 return result;
             }
@@ -429,43 +795,12 @@
             const pitchSwing = swingThreshold(rangeP, cfg.PITCH_SWING_DEG, cfg);
             const yawSwing = swingThreshold(rangeY, cfg.YAW_SWING_DEG, cfg);
 
-            // Shared circular analysis: count completed revolutions per
-            // direction instead of relying on the overall net winding.
-            const circleInfo = circleModule.analyseCircleTurns(
-                sR.slice(a, b + 1),
-                sP.slice(a, b + 1),
-                sT.slice(a, b + 1),
-                cfg
-            );
-
             const ud = analyseSwings(sP, sT, a, b, pitchSwing, cfg);
             const lr = analyseSwings(sY, sT, a, b, yawSwing, cfg);
 
-            // FOOD gets its own peak detector and its own rhythm/consistency
-            // limits. It deliberately does not reuse the YES conditions.
-            const foodSwing = swingThreshold(rangeP, cfg.FOOD_MIN_SWING_DEG, {
-                RELATIVE_SWING_RATIO: cfg.FOOD_SWING_RATIO
-            });
-            const foodCfg = Object.assign({}, cfg, {
-                SWING_CONSISTENCY: cfg.FOOD_SWING_CONSISTENCY,
-                RHYTHM_RATIO: cfg.FOOD_RHYTHM_RATIO
-            });
-            const foodSwings = analyseSwings(sP, sT, a, b, foodSwing, foodCfg);
-            // The swing detector counts the initial movement out of rest as an
-            // extra half-swing, so (swings - 1) / 2 is the number of complete
-            // up/down cycles for a movement that starts and ends still.
-            const foodCycles = foodSwings.n > 0 ? (foodSwings.n - 1) / 2 : 0;
-            const foodDurationMs = activeSec * 1000;
             const pitchDominance = rangeP / Math.max(rangeY, rangeR, 0.1);
-            const foodPattern = foodPatternConfidence({
-                cycles: foodCycles,
-                cycleSec: foodSwings.cycleSec,
-                rhythmRatio: foodSwings.rhythmRatio,
-                consistencyRatio: foodSwings.consistencyRatio,
-                pitchDominance,
-                durationMs: foodDurationMs,
-                rangeDeg: rangeP
-            }, cfg);
+            const foodCandidate = foodEvaluation.candidate;
+            const foodConfidence = foodInfo.confidence;
 
             const udCycles = ud.n / 2;
             const lrCycles = lr.n / 2;
@@ -477,8 +812,9 @@
                 `net ${circleInfo.netTurns.toFixed(2)} abs ${circleInfo.absoluteTurns.toFixed(2)} ` +
                 `residual ${circleInfo.residualTurns.toFixed(2)} | ` +
                 `pitch ${ud.n} swings/${udCycles.toFixed(1)} cycles | ` +
-                `food ${foodSwings.n} swings/${foodCycles.toFixed(1)} cycles ` +
-                `(${foodSwings.cycleSec.toFixed(2)} s/cycle) | ` +
+                `food ${foodInfo.tiltTurns}/${foodInfo.gyroRuns} raw turns ` +
+                `(${foodInfo.cycles.toFixed(1)} cycles, ` +
+                `${foodInfo.cycleSec.toFixed(2)} s/half-turn) | ` +
                 `yaw ${lr.n} swings/${lrCycles.toFixed(1)} cycles | ` +
                 `range R${rangeR.toFixed(0)} P${rangeP.toFixed(0)} Y${rangeY.toFixed(0)} | ` +
                 `dominance P${pitchDominance.toFixed(2)} Y${yawDominance.toFixed(2)} | ${activeSec.toFixed(1)}s`;
@@ -580,59 +916,39 @@
                 }
             }
 
-            // FOOD is a repeated up-and-down movement whose cycle count
-            // naturally varies between people and attempts. A pitch-dominant,
-            // reasonably fast oscillation inside the allowed 2-4 cycle band is
-            // scored as a whole pattern rather than judged on an exact count.
-            // Slow oscillations fall through to YES; fast but incomplete,
-            // irregular or noisy movements are rejected.
-            const foodFastEnough = foodSwings.cycleSec >= cfg.FOOD_CYCLE_SEC_MIN &&
-                foodSwings.cycleSec <= cfg.FOOD_CYCLE_SEC_MAX;
-            const foodCandidate = rangeP >= cfg.FOOD_MIN_RANGE_DEG &&
-                pitchDominance >= cfg.FOOD_PITCH_DOMINANCE_RATIO &&
-                foodCycles >= cfg.FOOD_MIN_CYCLES &&
-                foodCycles <= cfg.FOOD_MAX_CYCLES &&
-                foodFastEnough;
-            const foodConfidence = foodPattern;
-
+            // FOOD is now decided by its raw-sensor rhythm, not by the filtered
+            // pitch swing counter. The checks were evaluated once from the
+            // trimmed raw samples above; circular and tap gestures still take
+            // precedence so their motion is never relabelled as FOOD.
             if (!message && foodCandidate) {
-                branchChecks = [];
-                check('food 2-4 up/down movements',
-                    foodCycles >= cfg.FOOD_MIN_CYCLES && foodCycles <= cfg.FOOD_MAX_CYCLES,
-                    `${foodCycles.toFixed(1)} cycles, allowed ${cfg.FOOD_MIN_CYCLES}-${cfg.FOOD_MAX_CYCLES}, ` +
-                    `target ${cfg.FOOD_CENTRAL_MIN_CYCLES}-${cfg.FOOD_CENTRAL_MAX_CYCLES}`);
-                check('food vertical range', rangeP >= cfg.FOOD_MIN_RANGE_DEG,
-                    `pitch range ${rangeP.toFixed(1)}°, need ${cfg.FOOD_MIN_RANGE_DEG}°`);
-                check('food vertical dominance', pitchDominance >= cfg.FOOD_PITCH_DOMINANCE_RATIO,
-                    `pitch ${pitchDominance.toFixed(2)}x next axis, need ${cfg.FOOD_PITCH_DOMINANCE_RATIO}x`);
-                check('food consistent amplitude', foodSwings.consistent,
-                    `middle swing ratio ${foodSwings.consistencyRatio.toFixed(2)}, ` +
-                    `need ${cfg.FOOD_SWING_CONSISTENCY}`);
-                check('food steady rhythm', foodSwings.rhythmOk,
-                    `peak gap ratio ${foodSwings.rhythmRatio.toFixed(2)}, max ${cfg.FOOD_RHYTHM_RATIO}`);
-                check('food frequency',
-                    foodSwings.cycleSec >= cfg.FOOD_CYCLE_SEC_MIN &&
-                    foodSwings.cycleSec <= cfg.FOOD_CYCLE_SEC_MAX,
-                    `${foodSwings.cycleSec.toFixed(2)} s/cycle, allowed ` +
-                    `${cfg.FOOD_CYCLE_SEC_MIN}-${cfg.FOOD_CYCLE_SEC_MAX}`);
-                check('food duration',
-                    foodDurationMs >= cfg.FOOD_MIN_DURATION_MS &&
-                    foodDurationMs <= cfg.FOOD_MAX_DURATION_MS,
-                    `${foodDurationMs.toFixed(0)} ms, allowed ` +
-                    `${cfg.FOOD_MIN_DURATION_MS}-${cfg.FOOD_MAX_DURATION_MS} ms`);
-                check('food pattern confidence',
-                    foodConfidence.score >= cfg.FOOD_MIN_CONFIDENCE,
-                    `score ${foodConfidence.score.toFixed(2)}, need ${cfg.FOOD_MIN_CONFIDENCE}`);
+                branchChecks = foodEvaluation.checks.slice();
+                checks.push.apply(checks, branchChecks);
+                gesture = 'FOOD';
+                message = MESSAGES.FOOD;
+            }
 
-                if (branchChecks.every((item) => item.pass)) {
-                    gesture = 'FOOD';
-                    message = MESSAGES.FOOD;
+            // A failed FOOD attempt with the same raw signature stays unclear.
+            // It must not be relabelled YES just because the filtered pitch
+            // stream happens to contain a couple of swings.
+            const foodIntent = foodInfo.gyroDominance >=
+                (cfg.FOOD_PREFERRED_GYRO_DOMINANCE || 1.2) &&
+                foodInfo.tiltDominance >= (cfg.FOOD_MIN_TILT_DOMINANCE || 1.0) &&
+                foodInfo.gyPeak >= (cfg.FOOD_MIN_GYRO_PEAK_DPS || 240) &&
+                foodInfo.cycles >= (cfg.FOOD_MIN_CYCLES || 1.5) * 0.5;
+
+            if (!message && !foodCandidate && (foodIntent || circularFailure)) {
+                if (circularFailure && !foodIntent) {
+                    branchChecks = [circularFailure];
+                    checks.push(circularFailure);
+                    why = `${circularFailure.name}: ${circularFailure.detail}`;
                 } else {
+                    branchChecks = foodEvaluation.checks.slice();
+                    checks.push.apply(checks, branchChecks);
                     why = firstFailure();
                 }
             }
 
-            if (!message && !foodCandidate) {
+            if (!message && !foodCandidate && !foodIntent && !circularFailure) {
                 // YES: predominantly vertical, natural axis coupling allowed.
                 if (big >= cfg.MIN_RANGE_DEG) {
                     branchChecks = [];
@@ -707,15 +1023,11 @@
                         residualTurns: circleInfo.residualTurns,
                         turnDurationsSec: circleInfo.turnDurationsSec.slice()
                     },
-                    food: {
-                        swings: foodSwings.n,
-                        cycles: foodCycles,
-                        cycleSec: foodSwings.cycleSec,
-                        consistent: foodSwings.consistent,
-                        rhythmOk: foodSwings.rhythmOk,
-                        pitchDominance,
-                        confidence: foodConfidence.score,
-                        confidenceFactors: foodConfidence.factors
+                    food: foodMetrics(foodInfo, foodEvaluation),
+                    filteredPitch: {
+                        swings: ud.n,
+                        cycles: udCycles,
+                        cycleSec: ud.cycleSec
                     },
                     udSwings: ud.n,
                     lrSwings: lr.n,
@@ -739,19 +1051,37 @@
                 diagnostics: {
                     ranges: { roll: rangeR, pitch: rangeP, yaw: rangeY },
                     dominance: { pitch: pitchDominance, yaw: yawDominance },
-                    swings: { pitch: ud.n, yaw: lr.n },
+                    swings: {
+                        pitch: ud.n,
+                        yaw: lr.n,
+                        foodTiltTurns: foodInfo.tiltTurns,
+                        foodGyroRuns: foodInfo.gyroRuns
+                    },
                     cycles: {
                         yes: udCycles,
                         no: lrCycles,
-                        food: foodCycles,
+                        food: foodInfo.cycles,
                         washroom: circleInfo.completedTurns === 1 ? 1 : 0,
                         help: tapInfo.count
                     },
-                    swingThresholds: { pitch: pitchSwing, yaw: yawSwing, food: foodSwing },
-                    consistent: { yes: ud.consistent, no: lr.consistent, food: foodSwings.consistent },
-                    rhythmOk: { yes: ud.rhythmOk, no: lr.rhythmOk, food: foodSwings.rhythmOk },
-                    cycleSec: { yes: ud.cycleSec, no: lr.cycleSec, food: foodSwings.cycleSec },
-                    confidence: { food: foodConfidence.score, factors: foodConfidence.factors },
+                    swingThresholds: {
+                        pitch: pitchSwing,
+                        yaw: yawSwing,
+                        foodTilt: Math.max(cfg.FOOD_TILT_SWING_MIN_DEG,
+                            cfg.FOOD_TILT_SWING_RATIO * foodInfo.tiltRange),
+                        foodGyroY: foodInfo.gyroRunThreshold
+                    },
+                    consistent: { yes: ud.consistent, no: lr.consistent, food: foodEvaluation.repeatOk },
+                    rhythmOk: {
+                        yes: ud.rhythmOk,
+                        no: lr.rhythmOk,
+                        food: foodEvaluation.pausesOk && foodEvaluation.rhythmOk
+                    },
+                    cycleSec: { yes: ud.cycleSec, no: lr.cycleSec, food: foodInfo.cycleSec },
+                    confidence: {
+                        food: foodConfidence.score,
+                        factors: foodConfidence.factors
+                    },
                     circle: circleInfo,
                     help: tapInfo,
                     checks

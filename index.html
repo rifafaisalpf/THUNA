@@ -64,6 +64,10 @@
                     <span>◉</span> Device Connection
                 </a>
 
+                <a href="#analytics" class="nav-link">
+                    <span>▦</span> Gesture Analytics
+                </a>
+
             </nav>
 
             <div class="sidebar-bottom">
@@ -763,6 +767,115 @@
             <!-- END GESTURES PAGE -->
 
 
+            <!-- GESTURE ANALYTICS PAGE -->
+            <section class="page-section" id="analytics">
+
+                <div class="section-header">
+                    <div>
+                        <p class="section-label">SENSOR ANALYSIS</p>
+                        <h2>Gesture Analytics</h2>
+                    </div>
+                    <span class="library-count" id="gaRecordingCount">0 recordings</span>
+                </div>
+
+                <p class="library-intro">
+                    Explore recorded MPU6050 sensor time-series. Record real wristband data, view six individual axis graphs, compare saved recordings, and review statistics calculated from the stored samples.
+                </p>
+
+                <div class="info-card device-card gesture-recordings-card ga-record-card">
+                    <div class="recording-card-heading">
+                        <div>
+                            <p class="section-label">NEW SENSOR RECORDING</p>
+                            <h3>Record a gesture</h3>
+                        </div>
+                        <span class="recording-badge" id="gaRecordingState">Idle</span>
+                    </div>
+
+                    <p class="form-hint">
+                        Connect the real ESP32 wristband on the Device Connection page first. Analytics recordings use the existing sensor pipeline and are stored separately from caregiver messages.
+                    </p>
+
+                    <div class="lab-row">
+                        <label for="gaGestureSelect">Gesture</label>
+                        <select id="gaGestureSelect">
+                            <option value="YES">YES</option>
+                            <option value="NO">NO</option>
+                            <option value="FOOD">FOOD</option>
+                            <option value="WASHROOM">WASHROOM</option>
+                            <option value="HELP">HELP</option>
+                        </select>
+                    </div>
+
+                    <div class="lab-actions">
+                        <button type="button" class="action-button primary small" id="gaStartButton" disabled>Start recording</button>
+                        <button type="button" class="action-button small" id="gaStopButton" disabled>Stop recording</button>
+                        <button type="button" class="action-button primary small" id="gaSaveButton" disabled>Save recording</button>
+                        <button type="button" class="action-button small" id="gaCancelButton" disabled>Discard</button>
+                    </div>
+
+                    <div class="recording-metrics">
+                        <div>
+                            <span>Gesture label</span>
+                            <strong id="gaMetricLabel">-</strong>
+                        </div>
+                        <div>
+                            <span>Samples captured</span>
+                            <strong id="gaMetricSamples">0</strong>
+                        </div>
+                        <div>
+                            <span>Duration</span>
+                            <strong id="gaMetricDuration">0 ms</strong>
+                        </div>
+                    </div>
+
+                    <p class="form-hint" id="gaLiveStatus" role="status" aria-live="polite">
+                        Connect the wristband to capture a new recording.
+                    </p>
+                </div>
+
+                <div class="info-card device-card gesture-recordings-card">
+                    <div class="recording-card-heading">
+                        <div>
+                            <p class="section-label">SAVED DATA</p>
+                            <h3>Recordings and graphs</h3>
+                        </div>
+                    </div>
+
+                    <p class="form-hint">
+                        Select one recording to inspect all six axes from that same session. Select several recordings and use Compare to overlay them. Original samples are never changed for visualisation.
+                    </p>
+
+                    <div class="lab-row">
+                        <label for="gaFilterSelect">List recordings for</label>
+                        <select id="gaFilterSelect">
+                            <option value="YES">YES</option>
+                            <option value="NO">NO</option>
+                            <option value="FOOD">FOOD</option>
+                            <option value="WASHROOM">WASHROOM</option>
+                            <option value="HELP">HELP</option>
+                            <option value="ALL">All gestures (comparison)</option>
+                        </select>
+                    </div>
+
+                    <label for="gaRecordingList">Saved recordings</label>
+                    <select id="gaRecordingList" class="lab-recording-list ga-recording-list" multiple size="6"></select>
+
+                    <div class="lab-actions">
+                        <button type="button" class="action-button small" id="gaRefreshButton">Refresh list</button>
+                        <button type="button" class="action-button primary small" id="gaViewButton">View selected</button>
+                        <button type="button" class="action-button small" id="gaCompareButton">Compare selected</button>
+                        <button type="button" class="action-button small" id="gaDeleteButton">Delete selected</button>
+                    </div>
+
+                    <p class="form-hint" id="gaStatus">Load recordings to view graphs and statistics.</p>
+
+                    <div id="gaStats" class="ga-stats" aria-live="polite"></div>
+                    <div id="gaCharts" class="gr-charts ga-charts"></div>
+                </div>
+
+            </section>
+            <!-- END GESTURE ANALYTICS PAGE -->
+
             <!-- DEVICE CONNECTION PAGE -->
             <section class="page-section" id="device">
 
@@ -979,6 +1092,40 @@
 
                     </div>
 
+                    <div class="info-card device-card gesture-recordings-card">
+
+                        <h3>Gesture recordings &amp; graphs</h3>
+                        <p class="form-hint">
+                            View saved sensor recordings (Ax, Ay, Az, Gx, Gy, Gz) per gesture. Recordings are stored separately from caregiver messages.
+                        </p>
+
+                        <div class="lab-row">
+                            <label for="grGestureSelect">Gesture</label>
+                            <select id="grGestureSelect">
+                                <option value="YES">YES</option>
+                                <option value="NO">NO</option>
+                                <option value="FOOD">FOOD</option>
+                                <option value="WASHROOM">WASHROOM</option>
+                                <option value="HELP">HELP</option>
+                            </select>
+                        </div>
+
+                        <label for="grRecordingList">Saved recordings</label>
+                        <select id="grRecordingList" class="lab-recording-list" multiple size="4"></select>
+
+                        <div class="lab-actions">
+                            <button type="button" class="action-button small" id="grRefreshButton">Refresh list</button>
+                            <button type="button" class="action-button small" id="grViewButton">View selected</button>
+                            <button type="button" class="action-button small" id="grDeleteButton">Delete selected</button>
+                        </div>
+
+                        <p class="form-hint" id="grStatus">Load recordings to view graphs and stats.</p>
+
+                        <div id="grStats" class="gr-stats" aria-live="polite"></div>
+                        <div id="grCharts" class="gr-charts"></div>
+
+                    </div>
+
                     <div class="info-card device-card calibration-card">
 
                         <h3>Sensor calibration</h3>
@@ -1040,6 +1187,7 @@
     <script src="recognition/gestureStorage.js"></script>
     <script src="recognition/gestureAnalysis.js"></script>
     <script src="recognition/gestureCharts.js"></script>
+    <script src="recognition/gestureAnalytics.js"></script>
     <script src="recognition/gestureProfiles.js"></script>
     <script src="recognition/experimentalPlaneComparison.js"></script>
     <script src="recognition/validationModel.js"></script>

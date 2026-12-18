@@ -47,10 +47,13 @@ function gestureSample(tSec, kind, opts, timestamp) {
         gx = opts.coupling * 0.5 * amp * omega * Math.cos(omega * tSec);
     } else if (kind === 'FOOD') {
         // Repeated up/down pitch movement; the cycle count comes from opts.
+        // Real FOOD recordings reach the MPU6050 gyro-Y limit on every sweep,
+        // so the synthetic gyro signal is scaled to that observed level while
+        // `opts.frequency` still controls the number of cycles.
         pitch = amp * Math.sin(omega * tSec);
-        gy = amp * omega * Math.cos(omega * tSec);
+        gy = 250 * Math.cos(omega * tSec);
         roll = (opts.coupling || 0) * amp * Math.sin(omega * tSec);
-        gx = (opts.coupling || 0) * amp * omega * Math.cos(omega * tSec);
+        gx = (opts.coupling || 0) * amp * Math.cos(omega * tSec);
     } else if (kind === 'FOOD_IRREGULAR') {
         // Three up/down cycles with uneven timing: two quick cycles followed
         // by one slow cycle. The count stays in the FOOD band, but the rhythm
@@ -69,9 +72,11 @@ function gestureSample(tSec, kind, opts, timestamp) {
         const angle = 2 * Math.PI * cyclePos;
         const rate = 2 * Math.PI * cycleRate / opts.activeSec;
         pitch = amp * Math.sin(angle);
-        gy = amp * rate * Math.cos(angle);
+        // Same gyro-Y saturation seen in the real FOOD logs; the uneven phase
+        // timing is what this case is meant to reject.
+        gy = 250 * Math.cos(angle);
         roll = (opts.coupling || 0) * amp * Math.sin(angle);
-        gx = (opts.coupling || 0) * amp * rate * Math.cos(angle);
+        gx = (opts.coupling || 0) * amp * 250 * Math.cos(angle);
     } else if (kind === 'CIRCLE') {
         const turns = opts.turns === undefined ? 1 : opts.turns;
         const direction = opts.direction === undefined ? 1 : opts.direction;

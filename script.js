@@ -164,6 +164,7 @@ if (window.thuna) {
     const classifier = window.thunaClassifier && window.thunaClassifier.defaultClassifier;
     const storage = window.thunaGestureStorage;
     const analysis = window.thunaGestureAnalysis;
+    const analyticsModule = window.thunaGestureAnalytics;
     const validationModel = window.thunaValidationModel;
     const labApi = window.thuna && window.thuna.gestureLab;
     const experimentalComparison = window.thunaExperimentalPlaneComparison;
@@ -183,13 +184,14 @@ if (window.thuna) {
     const byId = (id) => document.getElementById(id);
 
     // Internal identifiers (YES, NO, FOOD, WASHROOM, HELP, UNCLEAR) are kept
-    // in the dataset; only the communication message changes with language.
-    // Movement names always stay in English, matching the rest of the UI.
-    const displayGestureLabel = (label) => {
+    // in the dataset. Gesture-related display text (names/descriptions) follows
+    // the selected communication language; the general interface stays English.
+    const displayGestureLabel = (label, language) => {
         const raw = String(label === undefined || label === null ? "" : label).trim();
+        const lang = language || (preferences ? preferences.language : UI_LANGUAGE);
         if (messagesModule && typeof messagesModule.hasLabel === "function" &&
             messagesModule.hasLabel(raw)) {
-            return messagesModule.getLabel(raw, UI_LANGUAGE);
+            return messagesModule.getLabel(raw, lang);
         }
         return storage && typeof storage.displayLabel === "function"
             ? storage.displayLabel(raw)
@@ -295,7 +297,35 @@ if (window.thuna) {
         labReport: byId("labReport"),
         expMovementType: byId("expMovementType"),
         expStatus: byId("expStatus"),
-        expAnalyseButton: byId("expAnalyseButton")
+        expAnalyseButton: byId("expAnalyseButton"),
+        grGestureSelect: byId("grGestureSelect"),
+        grRecordingList: byId("grRecordingList"),
+        grRefreshButton: byId("grRefreshButton"),
+        grViewButton: byId("grViewButton"),
+        grDeleteButton: byId("grDeleteButton"),
+        grStatus: byId("grStatus"),
+        grStats: byId("grStats"),
+        grCharts: byId("grCharts"),
+        gaRecordingCount: byId("gaRecordingCount"),
+        gaRecordingState: byId("gaRecordingState"),
+        gaGestureSelect: byId("gaGestureSelect"),
+        gaStartButton: byId("gaStartButton"),
+        gaStopButton: byId("gaStopButton"),
+        gaSaveButton: byId("gaSaveButton"),
+        gaCancelButton: byId("gaCancelButton"),
+        gaMetricLabel: byId("gaMetricLabel"),
+        gaMetricSamples: byId("gaMetricSamples"),
+        gaMetricDuration: byId("gaMetricDuration"),
+        gaLiveStatus: byId("gaLiveStatus"),
+        gaFilterSelect: byId("gaFilterSelect"),
+        gaRecordingList: byId("gaRecordingList"),
+        gaRefreshButton: byId("gaRefreshButton"),
+        gaViewButton: byId("gaViewButton"),
+        gaCompareButton: byId("gaCompareButton"),
+        gaDeleteButton: byId("gaDeleteButton"),
+        gaStatus: byId("gaStatus"),
+        gaStats: byId("gaStats"),
+        gaCharts: byId("gaCharts")
     };
 
     const LANGUAGE_CODES = {
@@ -535,6 +565,9 @@ if (window.thuna) {
     let labRecording = null;
     let pendingLabRecording = null;
     let labLastPaint = 0;
+    let gaRecording = null;
+    let pendingGaRecording = null;
+    let gaLastPaint = 0;
     let isLabClassifying = false;
     let randomSetActive = false;
     let randomSetCount = 0;
@@ -806,6 +839,7 @@ if (window.thuna) {
             ui.calibrateButton.disabled = !state.isRunning;
         }
         renderLabControls();
+        renderGaControls();
         renderRandomProgress();
 
         renderSystemStatus();
@@ -996,8 +1030,8 @@ if (window.thuna) {
         ui.languagePreview.textContent = resolvedMessage("FOOD") || "I NEED FOOD";
         ui.languagePreview.lang = meta.bcp47;
         if (ui.previewGestureLabel) {
-            ui.previewGestureLabel.textContent = `PREVIEW · ${displayGestureLabel("FOOD")}`;
-            ui.previewGestureLabel.lang = UI_LANGUAGE;
+            ui.previewGestureLabel.textContent = `${uiText("PREVIEW", "PREVIEW")} · ${displayGestureLabel("FOOD")}`;
+            ui.previewGestureLabel.lang = meta.bcp47;
         }
     }
 
@@ -1006,7 +1040,7 @@ if (window.thuna) {
         document.querySelectorAll("[data-gesture-label]").forEach((element) => {
             const gesture = element.getAttribute("data-gesture-label");
             element.textContent = displayGestureLabel(gesture);
-            element.lang = UI_LANGUAGE;
+            element.lang = meta.bcp47;
         });
         document.querySelectorAll("[data-gesture-message]").forEach((element) => {
             const gesture = element.getAttribute("data-gesture-message");
@@ -1016,7 +1050,7 @@ if (window.thuna) {
         document.querySelectorAll("[data-gesture-description]").forEach((element) => {
             const gesture = element.getAttribute("data-gesture-description");
             element.textContent = translatedDescription(gesture) || element.textContent;
-            element.lang = UI_LANGUAGE;
+            element.lang = meta.bcp47;
         });
     }
 
@@ -1044,7 +1078,7 @@ if (window.thuna) {
         const name = document.createElement("strong");
         name.className = "gesture-assignment-name";
         name.textContent = gestureDisplayName(item.gesture);
-        name.lang = UI_LANGUAGE;
+        name.lang = meta.bcp47;
 
         const value = document.createElement("span");
         value.className = "gesture-assignment-value";
@@ -1117,6 +1151,7 @@ if (window.thuna) {
      */
     function renderGestureEditor() {
         if (!gestureLibrary || !ui.gestureAssignmentSelect) return;
+        const meta = currentLanguageMeta();
         const previous = ui.gestureAssignmentSelect.value;
         const supported = gestureLibrary.supported();
 
@@ -1125,7 +1160,7 @@ if (window.thuna) {
             const option = document.createElement("option");
             option.value = id;
             option.textContent = gestureDisplayName(id);
-            option.lang = UI_LANGUAGE;
+            option.lang = meta.bcp47;
             ui.gestureAssignmentSelect.appendChild(option);
         });
         if (supported.indexOf(previous) !== -1) {
@@ -1137,7 +1172,7 @@ if (window.thuna) {
                 uiText("GESTURE_COUNT_LABEL", "{count} gestures"),
                 { count: supported.length }
             );
-            ui.gestureLibraryCount.lang = UI_LANGUAGE;
+            ui.gestureLibraryCount.lang = meta.bcp47;
         }
 
         const items = gestureLibrary.list((id) => builtinMessage(id));
@@ -1334,7 +1369,7 @@ if (window.thuna) {
 
         const gesture = document.createElement("strong");
         gesture.textContent = eventGestureLabel(event);
-        gesture.lang = UI_LANGUAGE;
+        gesture.lang = event.status === "recognized" ? meta.bcp47 : UI_LANGUAGE;
 
         const message = document.createElement("span");
         message.textContent = eventMessage(event);
@@ -2037,6 +2072,10 @@ if (window.thuna) {
             labSetStatus("Save or discard the stopped recording before starting a new one.");
             return;
         }
+        if (currentGaRecording()) {
+            labSetStatus("Finish the Gesture Analytics recording before starting a new one.");
+            return;
+        }
 
         const expType = ui.expMovementType ? ui.expMovementType.value : "wrist_cone";
         const expLabels = {
@@ -2172,9 +2211,7 @@ if (window.thuna) {
                 const label = file.label || String(file.name || "").split("_")[0];
                 option.value = file.name;
                 option.title = file.name;
-                option.textContent =
-                    `${displayGestureLabel(label)} · ${formatBytes(file.bytes)} · ` +
-                    `${new Date(file.modifiedAt).toLocaleString()}`;
+                option.textContent = `${displayGestureLabel(label)} - ${formatBytes(file.bytes)} - ${new Date(file.modifiedAt).toLocaleString()}`;
                 option.selected = previouslySelected.has(file.name);
                 ui.labRecordingList.appendChild(option);
             });
@@ -2457,6 +2494,605 @@ if (window.thuna) {
         ui.labRandomSetButton.addEventListener("click", toggleRandomSet);
     }
 
+    // ============================================
+    // Gesture recordings & graphs (new feature)
+    // ============================================
+    function grSetStatus(text) {
+        if (ui.grStatus) ui.grStatus.textContent = text;
+    }
+
+    function grSetStatsHtml(html) {
+        if (!ui.grStats) return;
+        ui.grStats.innerHTML = html || "";
+    }
+
+    function grSetChartsHtml(html) {
+        if (!ui.grCharts) return;
+        ui.grCharts.innerHTML = html || "";
+    }
+
+    function computeRecordingStats(recording) {
+        const samples = (recording && Array.isArray(recording.samples)) ? recording.samples : [];
+        if (!samples.length) return null;
+        const fields = ["ax", "ay", "az", "gx", "gy", "gz"];
+        const stats = {};
+        fields.forEach((f) => {
+            let min = Infinity, max = -Infinity, sum = 0;
+            samples.forEach((s) => {
+                const v = Number(s[f]) || 0;
+                if (v < min) min = v;
+                if (v > max) max = v;
+                sum += v;
+            });
+            const avg = sum / samples.length;
+            // peak as max absolute deviation from 0? use peak magnitude = max(abs)
+            let peakAbs = 0;
+            samples.forEach((s) => {
+                const v = Math.abs(Number(s[f]) || 0);
+                if (v > peakAbs) peakAbs = v;
+            });
+            stats[f] = { min, max, avg, peak: peakAbs };
+        });
+        const firstTs = Number(samples[0].timestamp) || 0;
+        const lastTs = Number(samples[samples.length - 1].timestamp) || firstTs;
+        const durationMs = Math.max(0, Number(recording.durationMs) || (lastTs - firstTs));
+        return { stats, durationMs, sampleCount: samples.length };
+    }
+
+    function renderGrStats(rec, statsObj) {
+        if (!statsObj) {
+            grSetStatsHtml("<div class=\"gr-empty\">No data available.</div>");
+            return;
+        }
+        const s = statsObj.stats;
+        const parts = [];
+        parts.push(`<div class="gr-stat"><span>Samples</span><strong>${statsObj.sampleCount}</strong></div>`);
+        parts.push(`<div class="gr-stat"><span>Duration</span><strong>${formatDuration(statsObj.durationMs)}</strong></div>`);
+        const fields = ["ax", "ay", "az", "gx", "gy", "gz"];
+        fields.forEach((f) => {
+            const st = s[f];
+            parts.push(`<div class="gr-stat"><span>${f.toUpperCase()} min/max/avg</span><strong>${st.min.toFixed(3)}/${st.max.toFixed(3)}/${st.avg.toFixed(3)}</strong></div>`);
+            parts.push(`<div class="gr-stat"><span>${f.toUpperCase()} peak (|v|)</span><strong>${st.peak.toFixed(3)}</strong></div>`);
+        });
+        grSetStatsHtml(parts.join(""));
+    }
+
+    function renderGrCharts(rec) {
+        if (!window.thunaGestureCharts || !rec || !Array.isArray(rec.samples) || rec.samples.length === 0) {
+            grSetChartsHtml("<div class=\"gr-empty\">No samples to plot.</div>");
+            return;
+        }
+        const samples = rec.samples;
+        const xValues = samples.map((s) => Number(s.elapsedMs) || 0);
+        const accelSeries = [
+            { name: "ax", color: "#0ea5e9", values: samples.map((s) => Number(s.ax) || 0) },
+            { name: "ay", color: "#14b8a6", values: samples.map((s) => Number(s.ay) || 0) },
+            { name: "az", color: "#6366f1", values: samples.map((s) => Number(s.az) || 0) }
+        ];
+        const gyroSeries = [
+            { name: "gx", color: "#f59e0b", values: samples.map((s) => Number(s.gx) || 0) },
+            { name: "gy", color: "#8b5cf6", values: samples.map((s) => Number(s.gy) || 0) },
+            { name: "gz", color: "#ec4899", values: samples.map((s) => Number(s.gz) || 0) }
+        ];
+        const accHtml = window.thunaGestureCharts.lineChart({
+            title: "Accelerometer (g) vs time",
+            series: accelSeries,
+            xValues,
+            xUnit: "ms",
+            width: 680,
+            height: 180
+        });
+        const gyrHtml = window.thunaGestureCharts.lineChart({
+            title: "Gyroscope (°/s) vs time",
+            series: gyroSeries,
+            xValues,
+            xUnit: "ms",
+            width: 680,
+            height: 180
+        });
+        grSetChartsHtml(`<div class="gr-chart-title">Accelerometer (g)</div>${accHtml}<div class="gr-chart-title" style="margin-top:10px;">Gyroscope (°/s)</div>${gyrHtml}`);
+    }
+
+    async function refreshGestureRecordingsView() {
+        if (!labApi || !ui.grRecordingList || !ui.grGestureSelect) return;
+        const selectedGesture = ui.grGestureSelect.value;
+        try {
+            const files = await labApi.listRecordings();
+            const filtered = files.filter((f) => {
+                const lbl = f.label || String(f.name || "").split("_")[0];
+                return lbl === selectedGesture;
+            });
+            const prev = new Set(Array.from(ui.grRecordingList.selectedOptions).map((o) => o.value));
+            ui.grRecordingList.innerHTML = "";
+            filtered.forEach((file) => {
+                const option = document.createElement("option");
+                option.value = file.name;
+                option.title = file.name;
+                option.textContent = `${new Date(file.modifiedAt).toLocaleString()} - ${formatBytes(file.bytes)}`;
+                option.selected = prev.has(file.name);
+                ui.grRecordingList.appendChild(option);
+            });
+            if (ui.grStatus) grSetStatus(`Found ${filtered.length} recording(s) for ${selectedGesture}.`);
+        } catch (err) {
+            grSetStatus(`Could not load recordings: ${err && err.message ? err.message : err}`);
+        }
+    }
+
+    async function viewSelectedGestureRecordings() {
+        if (!labApi || !ui.grRecordingList) return;
+        const opts = Array.from(ui.grRecordingList.selectedOptions);
+        const names = opts.map((o) => o.value);
+        if (!names.length) {
+            grSetStatus("Select at least one recording to view.");
+            grSetStatsHtml("");
+            grSetChartsHtml("");
+            return;
+        }
+        try {
+            const recs = [];
+            for (const name of names) {
+                const rec = await labApi.loadRecording(name);
+                rec.name = name;
+                recs.push(rec);
+            }
+            // Show stats/charts for the first selected (or combine note). Keep it simple: show first.
+            const first = recs[0];
+            const statsObj = computeRecordingStats(first);
+            renderGrStats(first, statsObj);
+            renderGrCharts(first);
+            grSetStatus(names.length > 1
+                ? `Showing first of ${names.length} selected: ${first.name}`
+                : `Showing: ${first.name}`);
+        } catch (err) {
+            grSetStatus(`Could not load recording: ${err && err.message ? err.message : err}`);
+            grSetStatsHtml("");
+            grSetChartsHtml("");
+        }
+    }
+
+    async function deleteSelectedGestureRecordings() {
+        if (!labApi || !ui.grRecordingList) return;
+        const opts = Array.from(ui.grRecordingList.selectedOptions);
+        const names = opts.map((o) => o.value);
+        if (!names.length) {
+            grSetStatus("Select at least one recording to delete.");
+            return;
+        }
+        if (!confirm(`Delete ${names.length} recording(s)? This cannot be undone.`)) return;
+        try {
+            if (typeof labApi.deleteRecording !== "function") {
+                grSetStatus("Delete is not available in this app build.");
+                return;
+            }
+            for (const name of names) {
+                await labApi.deleteRecording(name);
+            }
+            grSetStatus(`Deleted ${names.length} recording(s).`);
+            await refreshGestureRecordingsView();
+            grSetStatsHtml("");
+            grSetChartsHtml("");
+        } catch (err) {
+            grSetStatus(`Could not delete: ${err && err.message ? err.message : err}`);
+        }
+    }
+
+    if (ui.grRefreshButton) ui.grRefreshButton.addEventListener("click", refreshGestureRecordingsView);
+    if (ui.grViewButton) ui.grViewButton.addEventListener("click", viewSelectedGestureRecordings);
+    if (ui.grDeleteButton) ui.grDeleteButton.addEventListener("click", deleteSelectedGestureRecordings);
+    if (ui.grGestureSelect) ui.grGestureSelect.addEventListener("change", refreshGestureRecordingsView);
+
+    // ============================================
+    // GESTURE ANALYTICS — dedicated visualisation page.
+    // Captures real ESP32 frames through the existing processed-sensor event,
+    // stores them with the existing gestureLab persistence, and renders
+    // descriptive statistics/charts without touching recognition logic.
+    // ============================================
+
+    function gaSetStatus(text) {
+        if (ui.gaStatus) ui.gaStatus.textContent = text;
+    }
+
+    function gaSetLiveStatus(text) {
+        if (ui.gaLiveStatus) ui.gaLiveStatus.textContent = text;
+    }
+
+    function currentGaRecording() {
+        return gaRecording || pendingGaRecording;
+    }
+
+    function updateGaMetrics() {
+        const current = currentGaRecording();
+        const samples = current ? current.samples : [];
+        const count = samples.length;
+        const duration = count > 1 ? samples[count - 1].elapsedMs : 0;
+        const label = current
+            ? (pendingGaRecording && ui.gaGestureSelect
+                ? ui.gaGestureSelect.value
+                : current.label)
+            : "-";
+
+        setText(ui.gaMetricLabel, current ? displayGestureLabel(label) : label);
+        setText(ui.gaMetricSamples, String(count));
+        setText(ui.gaMetricDuration, formatDuration(duration));
+    }
+
+    function setGaBadge() {
+        if (!ui.gaRecordingState) return;
+        let text = "Idle";
+        let stateClass = "";
+        if (gaRecording) {
+            text = "Recording";
+            stateClass = "is-recording";
+        } else if (pendingGaRecording) {
+            text = "Ready to save";
+            stateClass = "is-pending";
+        }
+        ui.gaRecordingState.textContent = text;
+        ui.gaRecordingState.classList.remove("is-recording", "is-pending");
+        if (stateClass) ui.gaRecordingState.classList.add(stateClass);
+    }
+
+    function renderGaControls() {
+        const active = Boolean(gaRecording);
+        const pending = Boolean(pendingGaRecording);
+        const canStart = isStreamActive()
+            && connectionState.source === "esp32"
+            && !active
+            && !pending
+            && !currentLabRecording()
+            && Boolean(labApi);
+
+        if (ui.gaStartButton) ui.gaStartButton.disabled = !canStart;
+        if (ui.gaStopButton) ui.gaStopButton.disabled = !active;
+        if (ui.gaSaveButton) ui.gaSaveButton.disabled = active || !pending;
+        if (ui.gaCancelButton) ui.gaCancelButton.disabled = !active && !pending;
+        if (ui.gaGestureSelect) ui.gaGestureSelect.disabled = active;
+        if (ui.gaFilterSelect) ui.gaFilterSelect.disabled = active || pending;
+
+        setGaBadge();
+        updateGaMetrics();
+    }
+
+    function collectGaFrame(event) {
+        if (!gaRecording || !storage) return;
+        const frame = event.detail || {};
+        const raw = frame.raw || {};
+        const timestamp = Number(frame.timestamp);
+        if (!Number.isFinite(timestamp)) return;
+
+        if (gaRecording.firstTimestamp === null) {
+            gaRecording.firstTimestamp = timestamp;
+        }
+        if (gaRecording.samples.length >= 10000) return;
+
+        // Store the complete raw time-series. This copy is only used by the
+        // analytics page; the recognition pipeline keeps its own processing.
+        gaRecording.samples.push({
+            timestamp,
+            elapsedMs: timestamp - gaRecording.firstTimestamp,
+            ax: Number(raw.ax) || 0,
+            ay: Number(raw.ay) || 0,
+            az: Number(raw.az) || 0,
+            gx: Number(raw.gx) || 0,
+            gy: Number(raw.gy) || 0,
+            gz: Number(raw.gz) || 0,
+            roll: Number(frame.roll) || 0,
+            pitch: Number(frame.pitch) || 0,
+            yaw: Number(frame.yaw) || 0,
+            motion: Number(frame.motion) || 0
+        });
+        gaRecording.lastTimestamp = timestamp;
+
+        const now = Date.now();
+        if (now - gaLastPaint > 200) {
+            gaLastPaint = now;
+            updateGaMetrics();
+            const count = gaRecording.samples.length;
+            const duration = count > 1 ? gaRecording.samples[count - 1].elapsedMs : 0;
+            gaSetLiveStatus(
+                `Recording ${displayGestureLabel(gaRecording.label)} — ` +
+                `${count} samples, ${formatDuration(duration)}.`
+            );
+        }
+    }
+
+    window.addEventListener("thuna:sensor-processed", collectGaFrame);
+
+    function startGaRecording() {
+        if (!labApi || !storage) {
+            gaSetLiveStatus("Recording storage is unavailable in this window.");
+            return;
+        }
+        if (!isStreamActive() || connectionState.source !== "esp32") {
+            gaSetLiveStatus("Connect the real ESP32 wristband on the Device Connection page first.");
+            return;
+        }
+        if (currentLabRecording()) {
+            gaSetLiveStatus("Save or discard the active Device recording before starting a new one.");
+            return;
+        }
+        if (pendingGaRecording) {
+            gaSetLiveStatus("Save or discard the stopped recording before starting a new one.");
+            return;
+        }
+
+        const label = ui.gaGestureSelect ? ui.gaGestureSelect.value : "UNCLEAR";
+        gaRecording = {
+            label,
+            format: "json",
+            source: connectionState.source,
+            endpoint: connectionState.endpoint,
+            recordingMode: "intended",
+            startedAt: new Date().toISOString(),
+            firstTimestamp: null,
+            lastTimestamp: null,
+            samples: []
+        };
+        gaLastPaint = 0;
+
+        renderGaControls();
+        gaSetLiveStatus(`Recording ${displayGestureLabel(label)} — perform the gesture now.`);
+        renderConnection(connectionState);
+    }
+
+    function stopGaRecording() {
+        const active = gaRecording;
+        if (!active) return;
+
+        gaRecording = null;
+        if (!active.samples.length) {
+            pendingGaRecording = null;
+            gaSetLiveStatus("Stopped before any samples were captured; nothing to save.");
+        } else {
+            pendingGaRecording = active;
+            const count = active.samples.length;
+            const duration = count > 1 ? active.samples[count - 1].elapsedMs : 0;
+            gaSetLiveStatus(
+                `Recording stopped — ${count} samples over ${formatDuration(duration)}. ` +
+                "Select Save recording to keep it."
+            );
+        }
+        renderGaControls();
+        renderConnection(connectionState);
+    }
+
+    async function saveGaRecording() {
+        const stopped = pendingGaRecording;
+        if (!stopped || !labApi || !storage) return;
+
+        const label = ui.gaGestureSelect ? ui.gaGestureSelect.value : stopped.label;
+        try {
+            const recording = storage.buildRecording(label, stopped.samples, {
+                source: stopped.source,
+                endpoint: stopped.endpoint,
+                startedAt: stopped.startedAt
+            });
+            const saved = await labApi.saveRecording({
+                format: stopped.format,
+                recording
+            });
+            pendingGaRecording = null;
+
+            gaSetLiveStatus(
+                `Saved ${displayGestureLabel(label)} — ` +
+                `${recording.sampleCount} samples, ${formatDuration(recording.durationMs)}.`
+            );
+            gaSetStatus(
+                `Saved ${displayGestureLabel(label)}. Graphs and statistics updated.`
+            );
+
+            const savedRecording = Object.assign({}, recording, { name: saved && saved.name });
+            showGaRecordings([savedRecording], "single");
+            if (ui.gaFilterSelect &&
+                Array.from(ui.gaFilterSelect.options).some((option) => option.value === label)) {
+                ui.gaFilterSelect.value = label;
+            }
+            await refreshGaRecordings({ quiet: true });
+            renderGaControls();
+            renderConnection(connectionState);
+        } catch (error) {
+            gaSetLiveStatus(`Could not save recording: ${error && error.message ? error.message : error}`);
+        }
+    }
+
+    function discardGaRecording() {
+        gaRecording = null;
+        pendingGaRecording = null;
+        gaSetLiveStatus("Recording discarded; nothing was saved.");
+        renderGaControls();
+        renderConnection(connectionState);
+    }
+
+    async function refreshGaRecordings(options) {
+        if (!labApi || !ui.gaRecordingList) return [];
+        const quiet = Boolean(options && options.quiet);
+        const filter = ui.gaFilterSelect ? ui.gaFilterSelect.value : "ALL";
+
+        try {
+            const files = await labApi.listRecordings();
+            const filtered = files.filter((file) => {
+                const label = file.label || String(file.name || "").split("_")[0];
+                return filter === "ALL" || label === filter;
+            });
+            const previouslySelected = new Set(
+                Array.from(ui.gaRecordingList.selectedOptions).map((option) => option.value)
+            );
+
+            ui.gaRecordingList.innerHTML = "";
+            for (const file of filtered) {
+                let meta = {
+                    label: file.label || String(file.name || "").split("_")[0],
+                    sampleCount: null,
+                    durationMs: null,
+                    startedAt: null
+                };
+                try {
+                    const loaded = await labApi.loadRecording(file.name);
+                    meta = {
+                        label: loaded.label || meta.label,
+                        sampleCount: loaded.sampleCount,
+                        durationMs: loaded.durationMs,
+                        startedAt: loaded.startedAt
+                    };
+                } catch (loadError) {
+                    // Keep the file-level metadata if a single file is unreadable.
+                }
+
+                const when = meta.startedAt || file.modifiedAt;
+                const whenText = new Date(when).toLocaleString();
+                const optionsText = [
+                    meta.sampleCount === undefined || meta.sampleCount === null
+                        ? null
+                        : `${meta.sampleCount} samples`,
+                    meta.durationMs === undefined || meta.durationMs === null
+                        ? null
+                        : formatDuration(meta.durationMs)
+                ].filter(Boolean).join(" · ");
+
+                const option = document.createElement("option");
+                option.value = file.name;
+                option.title = `${displayGestureLabel(meta.label)} — ${whenText}`;
+                option.textContent = `${displayGestureLabel(meta.label)} | ${whenText}` +
+                    (optionsText ? ` | ${optionsText}` : "");
+                option.selected = previouslySelected.has(file.name);
+                ui.gaRecordingList.appendChild(option);
+            }
+
+            setText(
+                ui.gaRecordingCount,
+                `${filtered.length} recording${filtered.length === 1 ? "" : "s"}`
+            );
+            if (!quiet) {
+                gaSetStatus(
+                    filter === "ALL"
+                        ? `${filtered.length} saved recording(s) available.`
+                        : `Found ${filtered.length} recording(s) for ${filter}.`
+                );
+            }
+            return filtered;
+        } catch (error) {
+            gaSetStatus(`Could not load recordings: ${error && error.message ? error.message : error}`);
+            return [];
+        }
+    }
+
+    async function loadGaSelectedRecordings() {
+        if (!labApi || !ui.gaRecordingList) {
+            throw new Error("Recording storage is unavailable in this window.");
+        }
+        const names = Array.from(ui.gaRecordingList.selectedOptions).map((option) => option.value);
+        if (!names.length) {
+            throw new Error("Select at least one saved recording.");
+        }
+
+        const recordings = [];
+        for (const name of names) {
+            const recording = await labApi.loadRecording(name);
+            recording.name = name;
+            recordings.push(recording);
+        }
+        return recordings;
+    }
+
+    function showGaRecordings(recordings, mode) {
+        const list = Array.isArray(recordings) ? recordings : [];
+        if (!list.length) {
+            gaSetStatus("No recordings to display.");
+            if (ui.gaStats) ui.gaStats.innerHTML = "";
+            if (ui.gaCharts) ui.gaCharts.innerHTML = "";
+            return;
+        }
+        if (!analyticsModule) {
+            gaSetStatus("Gesture Analytics module is unavailable.");
+            return;
+        }
+
+        const compare = mode === "compare" || list.length > 1;
+        if (ui.gaStats) {
+            ui.gaStats.innerHTML = analyticsModule.renderStats(list, { showHeading: compare });
+        }
+        if (ui.gaCharts) {
+            ui.gaCharts.innerHTML = analyticsModule.renderCharts(list, {
+                mode: compare ? "compare" : "single"
+            });
+        }
+
+        if (compare) {
+            gaSetStatus(`Comparing ${list.length} recordings across all six axes.`);
+        } else {
+            const first = list[0];
+            gaSetStatus(
+                `Showing ${first.name || "selected recording"} — ` +
+                `${(first.label || "UNCLEAR")}, six sensor axes.`
+            );
+        }
+    }
+
+    async function viewGaSelected() {
+        try {
+            const recordings = await loadGaSelectedRecordings();
+            const showAll = recordings.length === 1;
+            showGaRecordings(showAll ? recordings : [recordings[0]], "single");
+            if (recordings.length > 1) {
+                gaSetStatus(
+                    `Viewing the first of ${recordings.length} selected recordings. ` +
+                    "Use Compare selected to overlay all of them."
+                );
+            }
+        } catch (error) {
+            gaSetStatus(`Could not load recording: ${error && error.message ? error.message : error}`);
+        }
+    }
+
+    async function compareGaSelected() {
+        try {
+            const recordings = await loadGaSelectedRecordings();
+            showGaRecordings(recordings, "compare");
+        } catch (error) {
+            gaSetStatus(`Could not compare recordings: ${error && error.message ? error.message : error}`);
+        }
+    }
+
+    async function deleteGaSelected() {
+        if (!labApi || !ui.gaRecordingList) return;
+        const names = Array.from(ui.gaRecordingList.selectedOptions).map((option) => option.value);
+        if (!names.length) {
+            gaSetStatus("Select at least one recording to delete.");
+            return;
+        }
+        if (typeof labApi.deleteRecording !== "function") {
+            gaSetStatus("Delete is not available in this app build.");
+            return;
+        }
+        if (!confirm(`Delete ${names.length} recording(s)? This cannot be undone.`)) return;
+
+        try {
+            for (const name of names) {
+                await labApi.deleteRecording(name);
+            }
+            gaSetStatus(`Deleted ${names.length} recording(s).`);
+            if (ui.gaStats) ui.gaStats.innerHTML = "";
+            if (ui.gaCharts) ui.gaCharts.innerHTML = "";
+            await refreshGaRecordings({ quiet: true });
+        } catch (error) {
+            gaSetStatus(`Could not delete recording: ${error && error.message ? error.message : error}`);
+        }
+    }
+
+    if (ui.gaStartButton) ui.gaStartButton.addEventListener("click", startGaRecording);
+    if (ui.gaStopButton) ui.gaStopButton.addEventListener("click", stopGaRecording);
+    if (ui.gaSaveButton) ui.gaSaveButton.addEventListener("click", saveGaRecording);
+    if (ui.gaCancelButton) ui.gaCancelButton.addEventListener("click", discardGaRecording);
+    if (ui.gaRefreshButton) ui.gaRefreshButton.addEventListener("click", () => refreshGaRecordings());
+    if (ui.gaFilterSelect) ui.gaFilterSelect.addEventListener("change", () => refreshGaRecordings());
+    if (ui.gaViewButton) ui.gaViewButton.addEventListener("click", viewGaSelected);
+    if (ui.gaCompareButton) ui.gaCompareButton.addEventListener("click", compareGaSelected);
+    if (ui.gaDeleteButton) ui.gaDeleteButton.addEventListener("click", deleteGaSelected);
+    if (ui.gaGestureSelect) ui.gaGestureSelect.addEventListener("change", updateGaMetrics);
+
+    renderGaControls();
+    refreshGaRecordings({ quiet: true });
+
     if (labApi && labApi.getDirectory) {
         labApi.getDirectory()
             .then((directory) => {
@@ -2472,7 +3108,10 @@ if (window.thuna) {
         labSetStatus("Live recording session unavailable: secure preload API not found.");
         ["labStartButton", "labStopButton", "labSaveButton", "labCancelButton",
             "labRefreshButton", "labAnalyseButton", "profileAnalyseButton",
-            "labClassifyButton", "labValidateButton", "labRandomSetButton"].forEach((key) => {
+            "labClassifyButton", "labValidateButton", "labRandomSetButton",
+            "gaStartButton", "gaStopButton", "gaSaveButton", "gaCancelButton",
+            "gaRefreshButton", "gaViewButton", "gaCompareButton", "gaDeleteButton"
+        ].forEach((key) => {
             if (ui[key]) ui[key].disabled = true;
         });
     }

@@ -83,6 +83,19 @@ function registerGestureLabIpc() {
         recording.name = safe;
         return recording;
     });
+
+    ipcMain.handle('thuna:gesture-lab:delete', (_event, filename) => {
+        const safe = gestureStorage.safeFilename(filename);
+        if (!safe) {
+            throw new Error('Invalid recording filename');
+        }
+        const full = path.join(gestureRecordingsDir(), safe);
+        if (!fs.existsSync(full)) {
+            return { name: safe, deleted: false };
+        }
+        fs.unlinkSync(full);
+        return { name: safe, deleted: true };
+    });
 }
 
 function createWindow() {
