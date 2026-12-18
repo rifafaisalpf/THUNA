@@ -829,28 +829,48 @@
             }
 
             // A circular-looking trajectory is evaluated as a wrist circle
-            // before YES/NO. WASHROOM requires exactly one completed roll/pitch
-            // revolution; direction is reported for diagnostics only.
+            // before YES/NO. WASHROOM is a real-recorded hand wash/rub arc:
+            // one meaningful roll+pitch arc/loop (not always a strictly closed
+            // synthetic circle), with comparable two-axis movement and no yaw
+            // dominance. Incomplete/ambiguous arcs remain unrecognised.
+            const arcTurns = Math.max(
+                circleInfo.maxAbortedTurn || 0,
+                (circleInfo.completedTurns || 0) + (circleInfo.residualTurns || 0)
+            );
             const circularCandidate = circleInfo.valid &&
                 circleInfo.ranges.roll >= cfg.CIRCLE_MIN_AXIS_RANGE_DEG &&
                 circleInfo.ranges.pitch >= cfg.CIRCLE_MIN_AXIS_RANGE_DEG &&
                 circleInfo.roundness >= cfg.CIRCLE_MIN_ROUNDNESS &&
                 circleInfo.quadrantsVisited >= cfg.CIRCLE_MIN_QUADRANTS &&
                 circleInfo.phaseCoverage >= cfg.CIRCLE_MIN_PHASE_COVERAGE &&
-                circleInfo.absoluteTurns >= cfg.CIRCLE_CANDIDATE_MIN_ABS_TURNS;
+                circleInfo.absoluteTurns >= cfg.CIRCLE_CANDIDATE_MIN_ABS_TURNS &&
+                arcTurns >= (cfg.WASHROOM_MIN_ARC_TURNS || 0.40);
 
             function evaluateWashroomCircle() {
                 branchChecks = [];
+                const minAxis = Math.min(circleInfo.ranges.roll, circleInfo.ranges.pitch);
+                const maxAxis = Math.max(circleInfo.ranges.roll, circleInfo.ranges.pitch);
+                const axisRatio = minAxis / Math.max(maxAxis, 0.1);
+                const yawDom = rangeY / Math.max(rangeR, rangeP, 0.1);
+                const axisDom = Math.max(rangeR, rangeP) / Math.max(Math.min(rangeR, rangeP), rangeY, 0.1);
+                const durationMs = activeSec * 1000;
                 const durations = circleInfo.turnDurationsSec;
-                const speedsOk = durations.length === cfg.WASHROOM_REQUIRED_TURNS &&
-                    durations.every((seconds) =>
-                        seconds >= cfg.CIRCLE_TURN_SEC_MIN && seconds <= cfg.CIRCLE_TURN_SEC_MAX);
+                const speedsOk = durations.length === 0 || durations.every((seconds) =>
+                    seconds >= cfg.CIRCLE_TURN_SEC_MIN && seconds <= cfg.CIRCLE_TURN_SEC_MAX);
 
+                check('washroom sample count', n >= (cfg.WASHROOM_MIN_SAMPLES || 10),
+                    `${n} active samples, need ${cfg.WASHROOM_MIN_SAMPLES || 10}`);
+                check('washroom duration',
+                    durationMs >= (cfg.WASHROOM_MIN_DURATION_MS || 1200) &&
+                    durationMs <= (cfg.WASHROOM_MAX_DURATION_MS || 4000),
+                    `${durationMs.toFixed(0)} ms, allowed ${cfg.WASHROOM_MIN_DURATION_MS || 1200}-${cfg.WASHROOM_MAX_DURATION_MS || 4000} ms`);
                 check('washroom two-axis range',
                     circleInfo.ranges.roll >= cfg.CIRCLE_MIN_AXIS_RANGE_DEG &&
                     circleInfo.ranges.pitch >= cfg.CIRCLE_MIN_AXIS_RANGE_DEG,
                     `R${circleInfo.ranges.roll.toFixed(0)}° P${circleInfo.ranges.pitch.toFixed(0)}°, ` +
                     `need ${cfg.CIRCLE_MIN_AXIS_RANGE_DEG}° each`);
+                check('washroom axis balance', axisRatio >= (cfg.WASHROOM_MIN_AXIS_RATIO || 0.25),
+                    `minor/major axis ratio ${axisRatio.toFixed(2)}, need ${cfg.WASHROOM_MIN_AXIS_RATIO || 0.25}`);
                 check('washroom round enough', circleInfo.roundness >= cfg.CIRCLE_MIN_ROUNDNESS,
                     `roundness ${circleInfo.roundness.toFixed(2)}, need ${cfg.CIRCLE_MIN_ROUNDNESS}`);
                 check('washroom radius even', circleInfo.radiusCv <= cfg.CIRCLE_MAX_RADIUS_CV,
@@ -859,12 +879,22 @@
                     `coverage ${circleInfo.phaseCoverage.toFixed(2)}, need ${cfg.CIRCLE_MIN_PHASE_COVERAGE}`);
                 check('washroom quadrant coverage', circleInfo.quadrantsVisited >= cfg.CIRCLE_MIN_QUADRANTS,
                     `${circleInfo.quadrantsVisited} quadrants, need ${cfg.CIRCLE_MIN_QUADRANTS}`);
-                check(`washroom exactly ${cfg.WASHROOM_REQUIRED_TURNS} complete circle`,
-                    circleInfo.completedTurns === cfg.WASHROOM_REQUIRED_TURNS,
-                    `${circleInfo.completedTurns} completed, need ${cfg.WASHROOM_REQUIRED_TURNS}`);
-                check('washroom no extra arc',
-                    circleInfo.residualTurns <= cfg.CIRCLE_MAX_PARTIAL_TURN,
-                    `residual ${circleInfo.residualTurns.toFixed(2)} turns, max ${cfg.CIRCLE_MAX_PARTIAL_TURN}`);
+                check('washroom one meaningful arc',
+                    arcTurns >= (cfg.WASHROOM_MIN_ARC_TURNS || 0.40) &&
+                    arcTurns <= (cfg.WASHROOM_MAX_ARC_TURNS || 1.30),
+                    `arc ${arcTurns.toFixed(2)} turns (completed ${circleInfo.completedTurns}, aborted ${circleInfo.maxAbortedTurn.toFixed(2)}), ` +
+                    `need ${cfg.WASHROOM_MIN_ARC_TURNS || 0.40}-${cfg.WASHROOM_MAX_ARC_TURNS || 1.30}`);
+                check('washroom not repeated circles',
+                    circleInfo.completedTurns <= (cfg.WASHROOM_MAX_COMPLETED_TURNS || 1) &&
+                    circleInfo.absoluteTurns <= (cfg.WASHROOM_MAX_ABS_TURNS || 1.80),
+                    `completed ${circleInfo.completedTurns}, absolute ${circleInfo.absoluteTurns.toFixed(2)}, ` +
+                    `max completed ${cfg.WASHROOM_MAX_COMPLETED_TURNS || 1} / abs ${cfg.WASHROOM_MAX_ABS_TURNS || 1.80}`);
+                check('washroom not yaw-dominant',
+                    yawDom <= (cfg.WASHROOM_MAX_YAW_DOMINANCE || 1.25),
+                    `yaw dominance ${yawDom.toFixed(2)}x, max ${cfg.WASHROOM_MAX_YAW_DOMINANCE || 1.25}`);
+                check('washroom not one-axis shake',
+                    axisDom <= (cfg.WASHROOM_MAX_AXIS_DOMINANCE || 2.20),
+                    `axis dominance ${axisDom.toFixed(2)}x, max ${cfg.WASHROOM_MAX_AXIS_DOMINANCE || 2.20}`);
                 check('washroom turn speed', speedsOk,
                     `turn times [${durations.map((value) => value.toFixed(2)).join(',') || '-'}]s, ` +
                     `allowed ${cfg.CIRCLE_TURN_SEC_MIN}-${cfg.CIRCLE_TURN_SEC_MAX}s`);

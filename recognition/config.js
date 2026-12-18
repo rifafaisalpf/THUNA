@@ -113,24 +113,43 @@
                 amplitude: 0.05
             },
 
-            // WASHROOM — exactly one complete roll/pitch circle in one direction.
-            // Geometry/sampling rules only; not derived from any legacy circular set.
-            CIRCLE_MIN_AXIS_RANGE_DEG: 18,      // Both roll and pitch must move
-            CIRCLE_MIN_ROUNDNESS: 0.35,         // Circle must use both axes
+            // WASHROOM - real-recording reference (2026-12-17 WASHROOM logs,
+            // active window, still threshold 18 dps). 13 recordings total:
+            // reference = first 7 by name, validation = last 6. Observed pattern:
+            // a single hand wash/rub circular arc (not always a closed loop by
+            // strict phase closure). Roll and pitch both move with comparable
+            // scale; yaw is not dominant. Observed duration 1.72-2.40s, active
+            // samples 18-50. Rejected as ambiguous: 10-40-20 (arc too small),
+            // 10-40-31 (no continuous arc), 10-41-24 (only 2 quadrants),
+            // 10-42-06 (too short/incomplete). The 10-40-35 arc is accepted
+            // after lowering the arc floor from 0.45 to 0.40 turns.
+            // Parameters are derived from observed ranges with margin; they do not
+            // claim real-world accuracy.
+            CIRCLE_MIN_AXIS_RANGE_DEG: 15,      // Both roll and pitch must move (obs min ~18/16 deg)
+            CIRCLE_MIN_ROUNDNESS: 0.32,         // Both axes participate (obs min 0.34, max 0.93)
             CIRCLE_MIN_RADIUS_DEG: 2,           // Absolute radius noise floor
             CIRCLE_RADIUS_FRACTION: 0.05,       // Radius gate relative to loop size
-            CIRCLE_MAX_RADIUS_CV: 0.45,         // Loose geometry guard
+            CIRCLE_MAX_RADIUS_CV: 1.15,         // Real arcs are less even than synthetic circles (obs 0.68-1.08)
             CIRCLE_MAX_PHASE_STEP_DEG: 180,     // Sampling discontinuity guard
             CIRCLE_REVERSAL_TOLERANCE_DEG: 45,  // Allow small corrections, not a reverse circle
             CIRCLE_TURN_CLOSURE_TOLERANCE_DEG: 20, // Sampling/trim tolerance for a closed loop
             CIRCLE_MAX_PHASE_GAP_MS: 250,       // Pause allowed inside the circle
-            CIRCLE_MAX_PARTIAL_TURN: 0.25,      // Reject a significant extra arc
-            CIRCLE_MIN_PHASE_COVERAGE: 0.60,    // Enough valid circle samples
+            CIRCLE_MAX_PARTIAL_TURN: 0.25,      // Reject a significant extra arc beyond counted arc
+            CIRCLE_MIN_PHASE_COVERAGE: 0.48,    // Enough valid circle samples (obs min 0.50)
             CIRCLE_MIN_QUADRANTS: 3,            // Line-like motion is not a circle
-            CIRCLE_CANDIDATE_MIN_ABS_TURNS: 0.75, // Route circular-looking motion to circle checks
+            CIRCLE_CANDIDATE_MIN_ABS_TURNS: 0.70, // Route circular-looking motion to circle checks
             CIRCLE_TURN_SEC_MIN: 0.50,          // Same plausibility floor as CYCLE_SEC_MIN
-            CIRCLE_TURN_SEC_MAX: 3.0,           // Same plausibility ceiling as CYCLE_SEC_MAX
-            WASHROOM_REQUIRED_TURNS: 1,         // Exactly one completed revolution
+            CIRCLE_TURN_SEC_MAX: 3.5,           // Real wash arcs can be slightly slower (obs up to ~3.0s)
+            WASHROOM_MIN_ARC_TURNS: 0.40,       // One meaningful arc/loop (accepted 0.44-0.77; rejects 0/0.35)
+            WASHROOM_MAX_ARC_TURNS: 1.30,       // One gesture, not repeated circles (accepted max 0.77)
+            WASHROOM_MAX_COMPLETED_TURNS: 1,    // Allow one closed loop; reject multiple circles
+            WASHROOM_MAX_ABS_TURNS: 1.80,       // Total travel cap (obs pass max 1.46)
+            WASHROOM_MIN_SAMPLES: 10,           // Real wash recordings have >=18 active samples
+            WASHROOM_MIN_DURATION_MS: 1000,     // Real wash recordings 1724-2398ms; 1000ms keeps margin
+            WASHROOM_MAX_DURATION_MS: 4000,     // Real wash recordings stay under 3s
+            WASHROOM_MAX_YAW_DOMINANCE: 1.25,   // NO is yaw-dominant; wash uses roll/pitch
+            WASHROOM_MAX_AXIS_DOMINANCE: 2.20,  // Reject strongly one-axis nod/shake-like motion
+            WASHROOM_MIN_AXIS_RATIO: 0.25,      // Minor/major roll-pitch range ratio (obs min 0.33)
 
             // HELP — two distinct gentle taps. A tap is a short burst of raw
             // gyro activity separated from the next burst by a quiet gap.

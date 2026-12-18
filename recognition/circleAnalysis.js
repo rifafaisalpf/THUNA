@@ -85,8 +85,9 @@
     /**
      * Analyse a roll/pitch trajectory as circular wrist movements.
      *
-     * WASHROOM requires exactly one completed revolution. Direction is still
-     * reported for diagnostics, but a single completed loop is unambiguous.
+     * WASHROOM accepts one meaningful roll/pitch arc; a strictly closed
+     * revolution is not required because real hand-wash arcs are often short.
+     * Direction is reported for diagnostics.
      *
      * The geometry thresholds below are sampling/geometry rules only. They are
      * not derived from any old circular-recording set.

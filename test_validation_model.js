@@ -176,6 +176,41 @@ function summariseFoodSplit(rows) {
     console.log('');
 }
 
+function summariseWashroomSplit(rows) {
+    const washroom = rows.filter((row) => row.label === 'WASHROOM')
+        .slice()
+        .sort((a, b) => a.file.localeCompare(b.file));
+    const reference = washroom.slice(0, 7);
+    const validation = washroom.slice(7);
+    const falsePositives = rows.filter((row) =>
+        row.label !== 'WASHROOM' && row.gesture === 'WASHROOM');
+
+    function report(name, set) {
+        const correct = set.filter((row) => row.gesture === 'WASHROOM').length;
+        const rejected = set.filter((row) => !row.recognized).length;
+        const cross = set.filter((row) => row.gesture && row.gesture !== 'WASHROOM').length;
+        console.log(`${name}: correct=${correct}/${set.length}, rejected=${rejected}, ` +
+            `cross-label=${cross}`);
+        set.forEach((row) => {
+            const outcome = row.recognized ? row.gesture : 'REJECT';
+            console.log(`  ${row.file.padEnd(42)} ${outcome.padEnd(9)} ` +
+                `${row.reason || 'recognised'}`);
+        });
+    }
+
+    console.log('WASHROOM REFERENCE / VALIDATION SPLIT (REAL RECORDINGS ONLY)');
+    console.log('==========================================================');
+    console.log('Reference is the first 7 WASHROOM files by name; validation is the remaining set.');
+    console.log('Ambiguous/incomplete arcs are rejected, not guessed. No synthetic WASHROOM data is used.');
+    report('Reference', reference);
+    report('Validation', validation);
+    console.log(`False WASHROOM detections from other labels: ${falsePositives.length}`);
+    falsePositives.forEach((row) => {
+        console.log(`  ${row.label} ${row.file} -> ${row.gesture}`);
+    });
+    console.log('');
+}
+
 function main() {
     const { directory, randomDirectory, recordings } = loadRecordings();
 
@@ -244,6 +279,7 @@ function main() {
     summariseProduction(productionRows);
     console.log('');
     summariseFoodSplit(productionRows);
+    summariseWashroomSplit(productionRows);
 
     const validationRows = classifyWithValidation(intentional);
     console.log('SEPARATE VALIDATION MODEL RESULTS (INFORMATIONAL ONLY)');
@@ -276,7 +312,7 @@ function main() {
     }
 
     console.log('');
-    console.log('Validation report checks passed. FOOD was rebuilt from the 2026-12-17 real');
+    console.log('Validation report checks passed. FOOD and WASHROOM were rebuilt from the 2026-12-17 real');
     console.log('recordings; results above are dataset results, not a real-world accuracy claim.');
     console.log('HELP/UNCLEAR rejection remains unvalidated because no real recordings exist.');
 }
