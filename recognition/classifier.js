@@ -740,7 +740,13 @@
                 sT.slice(a, b + 1),
                 cfg
             );
+            const yawRangeForCircle = rangeOf(sY, a, b);
+            const rollPitchMax = Math.max(circleInfo.ranges.roll, circleInfo.ranges.pitch, 0.1);
+            const yawDominantForCircle =
+                yawRangeForCircle / rollPitchMax >= (cfg.FOOD_CIRCULAR_MAX_YAW_DOMINANCE || 2.0);
+
             const circularLooking = circleInfo.valid &&
+                !yawDominantForCircle &&
                 circleInfo.roundness >= (cfg.FOOD_CIRCULAR_MIN_ROUNDNESS || 0.60) &&
                 circleInfo.quadrantsVisited >= (cfg.FOOD_CIRCULAR_MIN_QUADRANTS || 4) &&
                 circleInfo.absoluteTurns >= (cfg.FOOD_CIRCULAR_MIN_ABS_TURNS || 1.0);
