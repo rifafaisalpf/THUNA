@@ -868,7 +868,7 @@
                     `${n} active samples, need ${cfg.WASHROOM_MIN_SAMPLES || 10}`);
                 check('washroom duration',
                     durationMs >= (cfg.WASHROOM_MIN_DURATION_MS || 1200) &&
-                    durationMs <= (cfg.WASHROOM_MAX_DURATION_MS || 4000),
+                    durationMs <= (cfg.WASHROOM_MAX_DURATION_MS || 7000),
                     `${durationMs.toFixed(0)} ms, allowed ${cfg.WASHROOM_MIN_DURATION_MS || 1200}-${cfg.WASHROOM_MAX_DURATION_MS || 4000} ms`);
                 check('washroom two-axis range',
                     circleInfo.ranges.roll >= cfg.CIRCLE_MIN_AXIS_RANGE_DEG &&
