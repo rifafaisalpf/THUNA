@@ -146,7 +146,7 @@
             WASHROOM_MAX_ABS_TURNS: 1.80,       // Total travel cap (obs pass max 1.46)
             WASHROOM_MIN_SAMPLES: 10,           // Real wash recordings have >=18 active samples
             WASHROOM_MIN_DURATION_MS: 1000,     // Real wash recordings 1724-2398ms; 1000ms keeps margin
-            WASHROOM_MAX_DURATION_MS: 4000,     // Real wash recordings stay under 3s
+            WASHROOM_MAX_DURATION_MS: 7000,     // Real wash recordings stay under 3s
             WASHROOM_MAX_YAW_DOMINANCE: 1.25,   // NO is yaw-dominant; wash uses roll/pitch
             WASHROOM_MAX_AXIS_DOMINANCE: 2.20,  // Reject strongly one-axis nod/shake-like motion
             WASHROOM_MIN_AXIS_RATIO: 0.25,      // Minor/major roll-pitch range ratio (obs min 0.33)
