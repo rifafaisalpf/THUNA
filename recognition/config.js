@@ -160,7 +160,7 @@
             HELP_TAP_MIN_MS: 20,                // Ignore a single-sample noise blip
             HELP_TAP_MAX_MS: 600,               // A tap is brief, not a sustained swing
             HELP_TAP_GAP_MIN_MS: 200,           // Keep a rebound inside the same tap
-            HELP_TAP_GAP_MAX_MS: 650,           // Both taps must fit before recorder idle
+            HELP_TAP_GAP_MAX_MS: 1300,           // Both taps must fit before recorder idle
             HELP_TAP_BALANCE_MIN: 0.35,         // Weaker tap peak vs stronger tap peak
             HELP_MAX_ORIENTATION_RANGE_DEG: 45, // Taps should not swing the wrist far
             HELP_MAX_COMPLETED_TURNS: 2,        // A circle is not a tap gesture
